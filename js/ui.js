@@ -109,6 +109,9 @@
     shell(); window.addEventListener('hashchange', PB.render); PB.render();
     // start loading Python soon after the first paint
     setTimeout(() => PB.py.ready(), 1200);
+    // after another device's progress arrives, redraw screens that show progress (never mid-lesson)
+    PB.sync.onpulled = () => { if (['home', 'menu', 'review'].includes(PB.route().v)) PB.render(); };
+    PB.sync.start();
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   };
 })(window.PB = window.PB || {});

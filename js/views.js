@@ -104,11 +104,11 @@
     const sb = h('<div class="sb"></div>'), left = h('<div></div>'), right = h('<div></div>');
     sb.appendChild(left); sb.appendChild(right); main.appendChild(sb);
     const run = () => PB.busy(row.querySelector('#run'), async () => { out.loading(); const code = ed.get(); out.show(await PB.py.run(code, inp.get().split('\n').filter((x, i, a) => x !== '' || i < a.length - 1), { echo: true }), code); });
-    const ed = PB.editor(left, { code: PB.S.sandbox, label: 'Код', rows: 10, onChange: v => { PB.S.sandbox = v; PB.save(); }, onRun: run });
+    const ed = PB.editor(left, { code: PB.S.sandbox, label: 'Код', rows: 10, onChange: v => { PB.S.sandbox = v; PB.S.sbT = Date.now(); PB.save(); }, onRun: run });
     const row = h(`<div class="btnrow" style="margin-top:8px"><button class="btn primary" type="button" id="run">${PB.icon('play')}<span>Запустить</span></button><button class="btn" type="button" id="clr">${PB.icon('reset')}<span>Очистить</span></button></div>`);
     left.appendChild(row);
     right.appendChild(h('<div class="label" style="margin:0 0 6px 4px">Ввод — каждая строка отвечает на один input()</div>'));
-    const inp = PB.editor(right, { code: PB.S.sandboxIn, label: 'Ввод для input()', rows: 2, keys: false, onChange: v => { PB.S.sandboxIn = v; PB.save(); } });
+    const inp = PB.editor(right, { code: PB.S.sandboxIn, label: 'Ввод для input()', rows: 2, keys: false, onChange: v => { PB.S.sandboxIn = v; PB.S.sbT = Date.now(); PB.save(); } });
     inp.el.classList.add('inbox');
     const out = PB.outPanel(); right.appendChild(out);
     row.querySelector('#run').addEventListener('click', run);
@@ -121,12 +121,18 @@
       <li><a href="#home"><span class="ic">${PB.icon('home')}</span>Путь и уроки</a></li>
       <li><a href="#sandbox"><span class="ic">${PB.icon('code')}</span>Песочница</a></li>
       <li><a href="#review"><span class="ic">${PB.icon('review')}</span>Повторение</a></li>
+      <li><a href="#sync"><span class="ic">${PB.icon('review')}</span>Синхронизация<small class="list-note">${PB.sync.on() ? 'включена' : 'выключена'}</small></a></li>
       <li><a href="#about"><span class="ic">${PB.icon('info')}</span>Как это работает</a></li></ul></div>`));
-    main.appendChild(h(`<div class="danger"><button class="link" type="button" id="reset">Начать заново</button><p class="muted">Сотрёт все пройденные уроки и повторения.</p></div>`));
+    main.appendChild(h(`<div class="danger"><button class="link" type="button" id="reset">Начать заново</button><p class="muted">Сотрёт все пройденные уроки и повторения${PB.sync.on() ? ' на всех устройствах' : ''}.</p></div>`));
     let tm;
     main.querySelector('#reset').addEventListener('click', e => {
       const b = e.currentTarget;
-      if (b.dataset.armed) { localStorage.removeItem('pebble.v1'); location.hash = '#home'; location.reload(); return; }
+      if (b.dataset.armed) {
+        const keep = { sandbox: PB.S.sandbox, sandboxIn: PB.S.sandboxIn };
+        localStorage.removeItem('pebble.v1');
+        if (PB.sync.on()) { localStorage.setItem('pebble.v1', JSON.stringify({ ...keep, epoch: Date.now() })); location.reload(); return; }
+        location.hash = '#home'; location.reload(); return;
+      }
       b.dataset.armed = '1'; b.textContent = 'Удалить весь прогресс? Нажми ещё раз';
       clearTimeout(tm); tm = setTimeout(() => { delete b.dataset.armed; b.textContent = 'Начать заново'; }, 5000);
     });
@@ -139,5 +145,41 @@
       <p><b>Задания возвращаются.</b> То, что ты решил, вернётся через 1, 3, 7 и 16 дней, чтобы не забылось.</p>
       <p><b>Python настоящий.</b> Код работает прямо на телефоне или компьютере. Интернет нужен только при первом запуске.</p></div>
       <a class="btn wide" href="#home">На главную</a></div>`));
+  } };
+  V.sync = { title: 'Синхронизация', render(main) {
+    const Y = PB.sync;
+    const draw = () => {
+      main.innerHTML = '';
+      main.appendChild(h(`<h1 class="h1" style="margin:6px 0 16px"><b>Синхро</b>низация</h1>`));
+      if (Y.on()) {
+        const when = Y.last ? new Date(Y.last).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'ещё не было';
+        const st = { busy: 'Синхронизирую…', offline: 'Нет связи с GitHub. Прогресс сохранён здесь и отправится, когда появится интернет.', error: Y.error === 'token' ? 'GitHub не принял ключ: он истёк или удалён. Отключи и подключи новый.' : 'У ключа нет права «gist». Сделай новый ключ по шагам ниже.' }[Y.state] || '';
+        const c = h(`<div class="card stack"><p class="sync-on"><span class="dot-ok"></span><b>Включена.</b> Уроки, повторение и песочница сохраняются в твоём закрытом хранилище на GitHub.</p><p class="muted">Последний раз: ${esc(when)}</p>${st ? `<p class="${Y.state === 'error' ? 'fb no' : 'muted'}">${esc(st)}</p>` : ''}<div class="btnrow"><button class="btn primary" type="button" id="now">${PB.icon('review')}<span>Синхронизировать</span></button><button class="btn" type="button" id="off"><span>Отключить</span></button></div></div>`);
+        main.appendChild(c);
+        c.querySelector('#now').addEventListener('click', e => PB.busy(e.currentTarget, () => Y.now()));
+        c.querySelector('#off').addEventListener('click', () => { Y.disconnect(); draw(); });
+        main.appendChild(h(`<p class="muted" style="margin:16px 4px 0">Отключение ничего не удаляет: прогресс остаётся и здесь, и на GitHub.</p>`));
+        return;
+      }
+      const c = h(`<div class="card txt stack"><p>Чтобы прогресс был одинаковым на компьютере и телефоне, Pebble хранит его в твоём <b>закрытом</b> хранилище на GitHub. Ключ нужен один раз на каждом устройстве.</p>
+        <ol class="steps-ol">
+          <li>Открой <a class="link" href="https://github.com/settings/tokens/new?scopes=gist&description=Pebble" target="_blank" rel="noopener">страницу нового ключа на GitHub</a> и войди, если попросит.</li>
+          <li>В поле <b>Expiration</b> выбери <b>No expiration</b>. Галочка <b>gist</b> уже стоит, больше ничего не отмечай.</li>
+          <li>Нажми зелёную кнопку <b>Generate token</b> внизу и скопируй ключ (начинается с <code>ghp_</code>).</li>
+          <li>Вставь его сюда. На втором устройстве вставь тот же ключ, так что сохрани его в заметках.</li>
+        </ol>
+        <label class="label" for="tok">Ключ GitHub</label>
+        <input id="tok" class="tok well" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…">
+        <button class="btn primary wide" type="button" id="go"><span>Подключить</span></button>
+        <p class="muted small">Ключ хранится только в этом браузере и даёт доступ лишь к заметкам-хранилищам (gist), не к остальному GitHub.</p></div>`);
+      main.appendChild(c);
+      if (Y.error) c.querySelector('#go').before(h(`<div class="fb no"><b>Не получилось</b>${Y.error === 'token' ? 'GitHub не узнал ключ. Проверь, что он скопирован целиком.' : Y.error === 'scope' ? 'У ключа нет галочки gist. Сделай новый ключ по ссылке выше.' : 'Нет связи с GitHub. Проверь интернет.'}</div>`));
+      const go = c.querySelector('#go'), inp = c.querySelector('#tok');
+      const connect = () => { const t = inp.value.trim(); if (!t) return inp.focus(); PB.busy(go, async () => { await Y.connect(t); draw(); }); };
+      go.addEventListener('click', connect);
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+    };
+    Y.onchange = () => { if (PB.route().v === 'sync' && Y.state !== 'busy') draw(); };
+    draw();
   } };
 })(window.PB = window.PB || {});
