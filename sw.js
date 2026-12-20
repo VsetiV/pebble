@@ -1,9 +1,8 @@
 /* Pebble service worker: app shell cache-first, Pyodide files from jsDelivr cached on first use */
-const V = 'pebble-v1';
+const V = 'pebble-v2';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'js/ui.js', 'js/state.js', 'js/py.js', 'js/py-worker.js', 'js/errors.js', 'js/check.js', 'js/editor.js', 'js/steps.js', 'js/views.js', 'data/lessons.js',
-  'fonts/manrope-latin-300-normal.woff2', 'fonts/manrope-cyrillic-300-normal.woff2', 'fonts/manrope-latin-400-normal.woff2', 'fonts/manrope-cyrillic-400-normal.woff2',
-  'fonts/manrope-latin-600-normal.woff2', 'fonts/manrope-cyrillic-600-normal.woff2', 'fonts/manrope-latin-800-normal.woff2', 'fonts/manrope-cyrillic-800-normal.woff2',
+  'fonts/galka-code-regular.woff2', 'fonts/galka-code-bold.woff2', 'fonts/nunito-latin-400-normal.woff2', 'fonts/nunito-cyrillic-400-normal.woff2', 'fonts/nunito-latin-700-normal.woff2', 'fonts/nunito-cyrillic-700-normal.woff2',
   'fonts/jetbrains-mono-latin-400-normal.woff2', 'fonts/jetbrains-mono-cyrillic-400-normal.woff2', 'fonts/jetbrains-mono-latin-600-normal.woff2', 'fonts/jetbrains-mono-cyrillic-600-normal.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== 'pebble-py').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
