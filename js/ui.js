@@ -67,13 +67,19 @@
   // Output panel with Russian error card
   PB.outPanel = () => {
     const el = PB.h('<div class="out" aria-live="polite"><div class="label">Вывод</div><pre class="well mono"></pre><div class="errbox"></div></div>');
-    el.show = r => {
-      el.querySelector('pre').textContent = r.out || '';
+    el.show = (r, code) => {
+      delete el.querySelector('pre').dataset.ph; el.querySelector('pre').textContent = r.out || '';
       const eb = el.querySelector('.errbox'); eb.innerHTML = '';
-      if (r.err) eb.appendChild(PB.errCard(r.err));
+      if (r.err) { eb.appendChild(PB.errCard(r.err)); if (code && r.err.line) { const cv = PB.codeView(code, r.err.line); cv.classList.add('errview'); eb.appendChild(cv); } }
     };
-    el.loading = () => { el.querySelector('pre').textContent = PB.py.state === 'ready' ? 'Выполняю…' : 'Загружаю Python… (первый раз до полуминуты)'; el.querySelector('.errbox').innerHTML = ''; };
+    el.loading = () => { delete el.querySelector('pre').dataset.ph; el.querySelector('pre').textContent = PB.py.state === 'ready' ? 'Выполняю…' : 'Загружаю Python… (первый раз до полуминуты)'; el.querySelector('.errbox').innerHTML = ''; };
     return el;
+  };
+  // run a slow action from a button: the button says what is happening and can't be pressed twice
+  PB.busy = async (btn, fn) => {
+    if (btn.disabled) return; const sp = btn.querySelector('span'), was = sp && sp.textContent;
+    btn.disabled = true; if (sp) sp.textContent = PB.py.state === 'ready' ? 'Запускаю…' : 'Загружаю…';
+    try { await fn(); } finally { btn.disabled = false; if (sp) sp.textContent = was; }
   };
   PB.errCard = err => {
     const e = PB.explain(err);
@@ -84,7 +90,10 @@
   function shell() {
     document.body.innerHTML = `<header class="top"><a class="brand" href="#home" aria-label="Pebble, на главную">${PB.logo()}<span>Pebble</span></a><span class="sp"></span><span class="pystate" hidden></span><a class="round" href="#menu" aria-label="Меню">${PB.icon('menu')}</a></header><main id="main"></main>`;
     const ps = document.querySelector('.pystate');
-    PB.py.onstate = s => { ps.hidden = s === 'ready' || s === 'idle'; ps.textContent = s === 'failed' ? 'Python не загрузился' : 'Загружаю Python…'; };
+    // the pill only matters where code runs; elsewhere Python loads silently
+    PB.pyPill = () => { const s = PB.py.state, codeRoute = ['lesson', 'sandbox', 'review'].includes(PB.route().v);
+      ps.hidden = !codeRoute || s === 'ready' || s === 'idle'; ps.textContent = s === 'failed' ? 'Python не загрузился' : 'Загружаю Python · один раз'; ps.title = 'Нужен только при первом запуске, дальше работает без интернета'; };
+    PB.py.onstate = PB.pyPill;
   }
   PB.route = () => { const [v, ...rest] = (location.hash.slice(1) || 'home').split('/'); return { v: PB.views[v] ? v : 'home', arg: rest.join('/') }; };
   PB.render = () => {
@@ -92,6 +101,7 @@
     main.className = 'view-in' + (PB.views[v].wide ? ' wide' : ''); main.innerHTML = '';
     void main.offsetWidth; // restart entrance animation
     PB.views[v].render(main, arg); window.scrollTo(0, 0);
+    PB.pyPill && PB.pyPill();
     document.title = (PB.views[v].title ? PB.views[v].title + ' · ' : '') + 'Pebble';
   };
   PB.go = hash => { if (location.hash === hash) PB.render(); else location.hash = hash; };

@@ -1,5 +1,5 @@
 /* Pebble service worker: app shell cache-first, Pyodide files from jsDelivr cached on first use */
-const V = 'pebble-v2';
+const V = 'pebble-v3';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'js/ui.js', 'js/state.js', 'js/py.js', 'js/py-worker.js', 'js/errors.js', 'js/check.js', 'js/editor.js', 'js/steps.js', 'js/views.js', 'data/lessons.js',
   'fonts/galka-code-regular.woff2', 'fonts/galka-code-bold.woff2', 'fonts/nunito-latin-400-normal.woff2', 'fonts/nunito-cyrillic-400-normal.woff2', 'fonts/nunito-latin-700-normal.woff2', 'fonts/nunito-cyrillic-700-normal.woff2',
