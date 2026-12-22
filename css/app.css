@@ -134,8 +134,10 @@ p { margin: 0; }
 
 /* Code */
 .code { margin: 0; padding: 16px 18px; font-size: 15px; line-height: 1.6; overflow-x: auto; color: var(--ink); white-space: pre; tab-size: 4; -webkit-overflow-scrolling: touch; }
-.code .ln { display: block; min-height: 1.6em; }
-.code .ln.err { background: rgba(232,115,90,.18); border-radius: 6px; margin: 0 -8px; padding: 0 8px; }
+/* a long line wraps; its tail is set deeper than its start and closer to it, so it doesn't look like a new line of code */
+.code .ln, .pz-line { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; text-indent: calc(-4ch - var(--i, 0ch)); }
+.code .ln { display: block; min-height: 1.6em; padding: .125em 0 .125em calc(4ch + var(--i, 0ch)); }
+.code .ln.err { background: rgba(232,115,90,.18); border-radius: 6px; margin: 0 -8px; padding-left: calc(8px + 4ch + var(--i, 0ch)); padding-right: 8px; }
 .tok-kw { color: #A8432D; font-weight: 700; }
 .tok-str { color: #3F6A52; }
 .tok-num { color: #8A5A1C; }
@@ -160,7 +162,7 @@ p { margin: 0; }
 .pz-zone { min-height: 72px; padding: 10px; display: grid; gap: 10px; align-content: start; }
 .pz-zone.target { margin-bottom: 14px; }
 .pz-zone.target:empty::before { content: 'Нажимай на строки ниже, чтобы собрать программу'; color: var(--muted); font-size: 14px; padding: 14px 8px; }
-.pz-line { text-align: left; padding: 12px 16px; min-height: 48px; border-radius: 14px; background: var(--surface); box-shadow: var(--raise-sm); font: 400 15px/1.5 var(--mono); color: var(--ink); white-space: pre; overflow-x: auto; transition: box-shadow .18s var(--ease), transform .18s var(--ease); }
+.pz-line { text-align: left; padding: 12px 16px 12px calc(16px + 4ch + var(--i, 0ch)); min-height: 48px; border-radius: 14px; background: var(--surface); box-shadow: var(--raise-sm); font: 400 15px/1.35 var(--mono); color: var(--ink); transition: box-shadow .18s var(--ease), transform .18s var(--ease); }
 .pz-line:active { box-shadow: var(--press); transform: scale(.99); }
 
 /* Sandbox */

@@ -60,7 +60,7 @@
   };
   PB.codeView = (code, errLine) => {
     const pre = document.createElement('pre'); pre.className = 'code well'; pre.setAttribute('translate', 'no');
-    pre.innerHTML = String(code).replace(/\n$/, '').split('\n').map((l, k) => `<span class="ln${errLine === k + 1 ? ' err' : ''}">${PB.hlLine(l) || ' '}</span>`).join('');
+    pre.innerHTML = String(code).replace(/\n$/, '').split('\n').map((l, k) => `<span class="ln${errLine === k + 1 ? ' err' : ''}" style="--i:${l.match(/^ */)[0].length}ch">${PB.hlLine(l) || ' '}</span>`).join('');
     return pre;
   };
 

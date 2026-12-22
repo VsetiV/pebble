@@ -3,6 +3,7 @@
   const h = PB.h, esc = PB.esc, V = PB.views;
   const unitOf = l => PB.UNITS.find(u => u.n === l.unit);
   const unitDone = u => PB.LESSONS.filter(l => l.unit === u.n).every(l => PB.S.done[l.id]);
+  PB.plural = (n, one, few, many) => { const d = n % 10, h2 = n % 100; return `${n} ${d === 1 && h2 !== 11 ? one : d > 1 && d < 5 && (h2 < 12 || h2 > 14) ? few : many}`; };
   const COLORS = ['coral', 'peach', 'sage', 'sand', 'chalk', 'ink'];
   const stoneSvg = (u, cls = 'stone') => `<svg class="${cls}" viewBox="0 0 64 52" aria-hidden="true">${PB.stone(4, 6, 56, 40, u.color || COLORS[(u.n - 1) % COLORS.length], { speck: u.color === 'chalk' })}</svg>`;
 
@@ -37,6 +38,7 @@
       host.innerHTML = ''; const card = h('<section class="step card"></section>'); host.appendChild(card);
       const it = items[k];
       const ctx = {
+        test: !!it.lesson.test && !it.key,
         btn: (label, fn, primary = true, disabled = false) => { btn.textContent = label; handler = fn; btn.disabled = !!disabled || !fn; btn.className = 'btn wide' + (primary ? ' primary' : ''); },
         emph: () => btn.classList.add('primary'),
         complete: (ok, o = {}) => { results.push({ it, ok }); onStep && onStep(it, ok); ctx.btn(k + 1 >= items.length ? 'Готово' : 'Дальше', () => { k++; show(); window.scrollTo({ top: 0 }); }, !o.quiet); if (it.step.t !== 'learn') requestAnimationFrame(() => act.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); },
@@ -52,7 +54,7 @@
     main.appendChild(h(`<div class="hero"><h1 class="h1">${doneN ? 'Продолжаем<br><b>Python</b>' : 'Python<br><b>с нуля</b>'}</h1>${PB.stack(Math.max(3, finishedUnits + 1))}</div>`));
     if (next) {
       const u = unitOf(next);
-      main.appendChild(h(`<a class="card cont" href="#lesson/${next.id}"><span class="label">Блок ${u.n} · ${esc(u.title)}</span><h2 class="h2">${esc(next.title)}</h2><div class="meta"><span>${next.steps.length} заданий</span><span>≈ ${next.minutes || 10} мин</span></div><div class="track" aria-hidden="true"><i style="transform:scaleX(${doneN / total})"></i></div><div class="btn primary wide" style="margin-top:20px">${doneN ? 'Продолжить' : 'Начать первый урок'}</div></a>`));
+      main.appendChild(h(`<a class="card cont" href="#lesson/${next.id}"><span class="label">Блок ${u.n} · ${esc(u.title)}</span><h2 class="h2">${esc(next.title)}</h2><div class="meta"><span>${PB.plural(next.steps.length, 'шаг', 'шага', 'шагов')}</span><span>≈ ${next.minutes || 10} мин</span></div><div class="track" aria-hidden="true"><i style="transform:scaleX(${doneN / total})"></i></div><div class="btn primary wide" style="margin-top:20px">${doneN ? 'Продолжить' : 'Начать первый урок'}</div></a>`));
     } else main.appendChild(h(`<div class="card"><h2 class="h2">Все ${total} уроков пройдены</h2><p class="muted" style="margin-top:6px">Повторяй и пиши свои программы в песочнице.</p></div>`));
     main.appendChild(h(`<div class="tiles"><a class="tile" href="#sandbox"><span class="ic">${PB.icon('code')}</span><span>Песочница<small>свой код</small></span></a><a class="tile" href="#review"><span class="ic">${PB.icon('review')}</span><span>Повторение${due ? `<span class="badge">${due}</span>` : ''}<small>${due ? 'пора освежить' : 'пока нечего'}</small></span></a></div>`));
     main.appendChild(h(`<h2 class="h2" style="margin-bottom:6px">Путь</h2>`));
@@ -72,29 +74,33 @@
     player(main, l.steps.map((step, i) => ({ lesson: l, step, i })), {
       title: `${u.n}. ${u.title} · ${l.title}`,
       onClose: () => PB.go('#home'),
-      onStep: (it, ok) => { if (it.step.t === 'predict' || it.step.t === 'parsons') { PB.addReview(`${l.id}:${it.i}`); if (!ok) PB.S.review[`${l.id}:${it.i}`].due = Date.now() + 864e5; } },
+      onStep: (it, ok) => { if (PB.inReview(it.step)) PB.addReview(PB.stepKey(l, it.step, it.i)); },
       onDone: res => {
         const wasDone = !!PB.S.done[l.id];
         PB.S.done[l.id] = PB.S.done[l.id] || Date.now(); PB.markDay(); PB.save();
         const right = res.filter(r => r.ok).length, nx = PB.nextLesson();
+        // after a test: which lessons to look at again
+        const again = l.test ? [...new Set(res.filter(r => !r.ok).map(r => r.it.step.from))].map(PB.lesson).filter(Boolean) : [];
+        const recap = !l.test ? '' : `<div class="card txt" style="text-align:left"><p class="label" style="margin-bottom:6px">${again.length ? 'Стоит повторить' : 'Всё с первого раза'}</p>${again.length ? again.map(x => `<p><a href="#lesson/${x.id}">${esc(x.title)}</a></p>`).join('') : '<p>Блок усвоен, можно идти дальше.</p>'}</div>`;
         const fin = PB.UNITS.filter(unitDone).length;
         main.innerHTML = '';
-        main.appendChild(h(`<div class="empty stack">${PB.stack(Math.max(1, fin + (wasDone ? 1 : 1))).replace('class="pebbles"', 'class="pebbles drop"')}<h1 class="h1"><b>Урок пройден</b></h1><p class="done-n">Выполнено ${res.length} из ${res.length}</p><p class="muted">${esc(l.title)} · с первого раза ${right}</p>${l.recap ? `<div class="card txt" style="text-align:left"><p class="label" style="margin-bottom:6px">Главное</p>${l.recap.map(r => `<p>${PB.txt(r)}</p>`).join('')}</div>` : ''}<div class="stack">${nx ? `<a class="btn primary wide" href="#lesson/${nx.id}">Дальше: ${esc(nx.title)}</a>` : ''}<a class="btn wide" href="#home">На главную</a></div></div>`));
+        main.appendChild(h(`<div class="empty stack">${PB.stack(Math.max(1, fin + (wasDone ? 1 : 1))).replace('class="pebbles"', 'class="pebbles drop"')}<h1 class="h1"><b>${l.test ? 'Контрольная сдана' : 'Урок пройден'}</b></h1><p class="done-n">Выполнено ${res.length} из ${res.length}</p><p class="muted">${esc(l.title)} · с первого раза ${right}</p>${recap}${l.recap ? `<div class="card txt" style="text-align:left"><p class="label" style="margin-bottom:6px">Главное</p>${l.recap.map(r => `<p>${PB.txt(r)}</p>`).join('')}</div>` : ''}<div class="stack">${nx ? `<a class="btn primary wide" href="#lesson/${nx.id}">Дальше: ${esc(nx.title)}</a>` : ''}<a class="btn wide" href="#home">На главную</a></div></div>`));
       },
     });
   } };
 
   V.review = { title: 'Повторение', wide: true, render(main) {
-    const keys = PB.dueKeys().slice(0, 12);
+    // at most two writing tasks at a time: they take longer
+    let codes = 0; const keys = PB.dueKeys().filter(k => PB.findStep(k).step.t !== 'write' || codes++ < 2).slice(0, 12);
     if (!keys.length) {
       const all = Object.keys(PB.S.review).length;
       main.appendChild(h(`<div class="empty stack">${PB.stack(2)}<h1 class="h1"><b>Пока нечего</b><br>повторять</h1><p class="muted">${all ? 'Всё свежее. Задания вернутся через 1, 3, 7 и 16 дней, чтобы закрепиться в памяти.' : 'Пройди первый урок — задания из него вернутся сюда завтра.'}</p><a class="btn wide" href="#home">На главную</a></div>`));
       return;
     }
-    player(main, keys.map(PB.findStep), {
+    player(main, keys.map(PB.reviewItem), {
       title: `Повторение · ${keys.length}`,
       onClose: () => PB.go('#home'), exitQ: 'Закончить повторение? Остальные задания подождут.',
-      onStep: (it, ok) => PB.gradeReview(`${it.lesson.id}:${it.i}`, ok),
+      onStep: (it, ok) => PB.gradeReview(it.key, ok),
       onDone: res => { PB.markDay(); PB.save(); main.innerHTML = ''; main.appendChild(h(`<div class="empty stack">${PB.stack(3).replace('class="pebbles"', 'class="pebbles drop"')}<h1 class="h1"><b>Готово</b></h1><p class="muted">Верно ${res.filter(r => r.ok).length} из ${res.length}. Ошибки вернутся завтра.</p><a class="btn primary wide" href="#home">На главную</a></div>`)); },
     });
   } };
@@ -140,9 +146,9 @@
 
   V.about = { title: 'Как это работает', render(main) {
     main.appendChild(h(`<div class="stack"><h1 class="h1" style="margin-top:6px"><b>Как это</b><br>работает</h1>
-      <div class="card txt"><p><b>Сначала читаешь, потом пишешь.</b> В каждом уроке ты разбираешь пример, угадываешь, что он выведет, собираешь программу из готовых строк, чинишь чужую ошибку и только потом пишешь сам.</p>
+      <div class="card txt"><p><b>Сначала читаешь, потом пишешь.</b> В каждом уроке ты разбираешь пример, угадываешь, что он выведет, собираешь программу из готовых строк, чинишь чужую ошибку и только потом пишешь сам. В конце каждого блока контрольная без подсказок.</p>
       <p><b>Ошибки — это нормально.</b> Если программа сломалась, Pebble объяснит по-русски, что случилось, и покажет строку.</p>
-      <p><b>Задания возвращаются.</b> То, что ты решил, вернётся через 1, 3, 7 и 16 дней, чтобы не забылось.</p>
+      <p><b>Задания возвращаются.</b> То, что ты решил, вернётся через 1, 3, 7 и 16 дней, чтобы не забылось. Задания на написание кода вернутся с другими данными.</p>
       <p><b>Python настоящий.</b> Код работает прямо на телефоне или компьютере. Интернет нужен только при первом запуске.</p></div>
       <a class="btn wide" href="#home">На главную</a></div>`));
   } };

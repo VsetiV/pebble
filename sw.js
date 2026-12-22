@@ -1,7 +1,7 @@
 /* Pebble service worker: app shell cache-first, Pyodide files from jsDelivr cached on first use */
-const V = 'pebble-v4';
+const V = 'pebble-v5';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
-  'js/ui.js', 'js/state.js', 'js/sync.js', 'js/py.js', 'js/py-worker.js', 'js/errors.js', 'js/check.js', 'js/editor.js', 'js/steps.js', 'js/views.js', 'data/lessons.js',
+  'js/ui.js', 'js/state.js', 'js/sync.js', 'js/py.js', 'js/py-worker.js', 'js/errors.js', 'js/check.js', 'js/editor.js', 'js/steps.js', 'js/views.js', 'data/lessons.js', 'data/more.js',
   'fonts/galka-code-regular.woff2', 'fonts/galka-code-bold.woff2', 'fonts/nunito-latin-400-normal.woff2', 'fonts/nunito-cyrillic-400-normal.woff2', 'fonts/nunito-latin-700-normal.woff2', 'fonts/nunito-cyrillic-700-normal.woff2',
   'fonts/jetbrains-mono-latin-400-normal.woff2', 'fonts/jetbrains-mono-cyrillic-400-normal.woff2', 'fonts/jetbrains-mono-latin-600-normal.woff2', 'fonts/jetbrains-mono-cyrillic-600-normal.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
