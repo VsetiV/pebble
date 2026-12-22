@@ -19,15 +19,19 @@
 
   // ---- merge two saved states: nothing done on either device is lost
   const later = (a, b) => ((b && b.t) || 0) > ((a && a.t) || 0) ? b : a;
-  PB.mergeState = (a, b) => {
-    if ((a.epoch || 0) !== (b.epoch || 0)) return (a.epoch || 0) > (b.epoch || 0) ? a : b; // "start over" wins over older progress
+  // base = when the sandbox was last the same on both sides; if both changed it after that, the older program is kept in sbAlt
+  PB.mergeState = (a, b, base = Infinity) => {
+    const sb = (a.sbT || 0) >= (b.sbT || 0) ? a : b, old = sb === a ? b : a;
+    const both = (a.sbT || 0) > base && (b.sbT || 0) > base && (old.sandbox || '').trim() && old.sandbox !== sb.sandbox;
+    const box = { sandbox: sb.sandbox, sandboxIn: sb.sandboxIn, sbT: sb.sbT || 0, sbAlt: both ? { sandbox: old.sandbox, sandboxIn: old.sandboxIn } : sb.sbAlt || null };
+    if ((a.epoch || 0) !== (b.epoch || 0)) return { ...((a.epoch || 0) > (b.epoch || 0) ? a : b), ...box }; // "start over" wins over older progress
     const m = { ...a, ...b, done: { ...a.done }, best: { ...(a.best || {}), ...(b.best || {}) }, review: { ...a.review }, days: { ...a.days } };
     for (const [k, v] of Object.entries(b.done || {})) m.done[k] = m.done[k] ? Math.min(m.done[k], v) : v;
     for (const [k, v] of Object.entries(b.review || {})) {
       const x = m.review[k]; m.review[k] = !x ? v : (v.t || x.t) ? later(x, v) : (v.box > x.box || v.box === x.box && v.due > x.due ? v : x);
     }
     for (const [k, v] of Object.entries(b.days || {})) m.days[k] = Math.max(m.days[k] || 0, v);
-    const sb = (a.sbT || 0) >= (b.sbT || 0) ? a : b; m.sandbox = sb.sandbox; m.sandboxIn = sb.sandboxIn; m.sbT = sb.sbT || 0;
+    Object.assign(m, box);
     m.epoch = a.epoch || 0;
     return m;
   };
@@ -59,11 +63,11 @@
           if (f) remote = JSON.parse(f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content || 'null');
         }
         const before = JSON.stringify(PB.S);
-        const merged = remote ? PB.mergeState(PB.S, remote) : PB.S;
+        const merged = remote ? PB.mergeState(PB.S, remote, cfg.sbT || 0) : PB.S;
         const changedHere = JSON.stringify(merged) !== before;
         if (changedHere) { PB.S = merged; PB.saveLocal(); }
         if (force || !remote || JSON.stringify(merged) !== JSON.stringify(remote)) await gh('/gists/' + id, { method: 'PATCH', body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(merged) } } }) });
-        cfg.last = Y.last = Date.now(); saveCfg(); set('idle');
+        cfg.sbT = merged.sbT || 0; cfg.last = Y.last = Date.now(); saveCfg(); set('idle');
         if (changedHere && Y.onpulled) Y.onpulled();
       } catch (e) {
         if (e.code === 'token' || e.code === 'scope') { set('error', e.code); }

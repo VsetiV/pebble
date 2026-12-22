@@ -4,6 +4,18 @@
   const fresh = () => ({ v: 1, done: {}, best: {}, review: {}, sandbox: 'name = input("Как тебя зовут? ")\nprint("Привет,", name)\n', sandboxIn: 'Аня', days: {} });
   try { PB.S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { PB.S = fresh(); }
   PB.saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(PB.S)); } catch (e) {} };
+  // Another tab (or a window woken up after a while) may have saved newer progress: take it in before the next save here.
+  // "Start over" writes the RESET mark, then the saved state is taken as it is, without merging the old progress back.
+  const RESET = 'pebble.reset', read = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  let seenReset = read(RESET);
+  PB.markReset = () => { try { localStorage.setItem(RESET, String(Date.now())); } catch (e) {} };
+  // returns true when something has changed
+  PB.reload = () => {
+    let saved = {}; try { saved = JSON.parse(read(KEY) || '{}'); } catch (e) {}
+    const before = JSON.stringify(PB.S), r = read(RESET);
+    PB.S = r !== seenReset ? Object.assign(fresh(), saved) : PB.mergeState(PB.S, Object.assign({}, PB.S, saved)); seenReset = r;
+    return JSON.stringify(PB.S) !== before;
+  };
   PB.save = () => { PB.saveLocal(); if (PB.sync) PB.sync.soon(); };
   const BOXES = [1, 3, 7, 16];
   PB.BOXES = BOXES;

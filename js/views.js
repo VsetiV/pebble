@@ -118,7 +118,16 @@
     inp.el.classList.add('inbox');
     const out = PB.outPanel(); right.appendChild(out);
     row.querySelector('#run').addEventListener('click', run);
-    row.querySelector('#clr').addEventListener('click', () => { ed.set(''); PB.S.sandbox = ''; PB.save(); out.show({ out: '' }); ed.ta.focus(); });
+    row.querySelector('#clr').addEventListener('click', () => { ed.clear(); out.show({ out: '' }); });
+    // two devices changed the program while they were apart: the newer one is open, the other one is a tap away
+    const alt = h(`<p class="muted" style="margin:10px 4px 0" hidden>На другом устройстве была другая программа. <button class="link" type="button" id="swap">Открыть её</button> · <button class="link" type="button" id="noalt">Убрать</button></p>`); row.after(alt);
+    const fill = () => {
+      for (const [e, v] of [[ed, PB.S.sandbox], [inp, PB.S.sandboxIn]]) if (e.get() !== (v || '')) { const at = e.ta.selectionStart; e.set(v || ''); e.ta.selectionStart = e.ta.selectionEnd = at; }
+      alt.hidden = !PB.S.sbAlt;
+    };
+    alt.querySelector('#swap').addEventListener('click', () => { const S = PB.S, o = S.sbAlt; S.sbAlt = { sandbox: S.sandbox, sandboxIn: S.sandboxIn }; S.sandbox = o.sandbox; S.sandboxIn = o.sandboxIn; S.sbT = Date.now(); PB.save(); fill(); out.show({ out: '' }); });
+    alt.querySelector('#noalt').addEventListener('click', () => { PB.S.sbAlt = null; PB.S.sbT = Date.now(); PB.save(); fill(); });
+    PB.onpulled = fill; fill();
   } };
 
   V.menu = { title: 'Меню', render(main) {
@@ -134,9 +143,10 @@
     main.querySelector('#reset').addEventListener('click', e => {
       const b = e.currentTarget;
       if (b.dataset.armed) {
-        const keep = { sandbox: PB.S.sandbox, sandboxIn: PB.S.sandboxIn };
-        localStorage.removeItem('pebble.v1');
-        if (PB.sync.on()) { localStorage.setItem('pebble.v1', JSON.stringify({ ...keep, epoch: Date.now() })); location.reload(); return; }
+        const keep = { sandbox: PB.S.sandbox, sandboxIn: PB.S.sandboxIn, sbT: PB.S.sbT };
+        // the epoch makes the other synced devices start over too; without sync only this device does
+        localStorage.setItem('pebble.v1', JSON.stringify(PB.sync.on() ? { ...keep, epoch: Date.now() } : { ...keep, epoch: PB.S.epoch })); PB.markReset();
+        if (PB.sync.on()) { location.reload(); return; }
         location.hash = '#home'; location.reload(); return;
       }
       b.dataset.armed = '1'; b.textContent = 'Удалить весь прогресс? Нажми ещё раз';

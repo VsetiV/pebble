@@ -98,7 +98,7 @@
   PB.route = () => { const [v, ...rest] = (location.hash.slice(1) || 'home').split('/'); return { v: PB.views[v] ? v : 'home', arg: rest.join('/') }; };
   PB.render = () => {
     const { v, arg } = PB.route(), main = document.getElementById('main');
-    main.className = 'view-in' + (PB.views[v].wide ? ' wide' : ''); main.innerHTML = '';
+    main.className = 'view-in' + (PB.views[v].wide ? ' wide' : ''); main.innerHTML = ''; PB.onpulled = null;
     void main.offsetWidth; // restart entrance animation
     PB.views[v].render(main, arg); window.scrollTo(0, 0);
     PB.pyPill && PB.pyPill();
@@ -110,7 +110,10 @@
     // start loading Python soon after the first paint
     setTimeout(() => PB.py.ready(), 1200);
     // after another device's progress arrives, redraw screens that show progress (never mid-lesson)
-    PB.sync.onpulled = () => { if (['home', 'menu', 'review'].includes(PB.route().v)) PB.render(); };
+    PB.sync.onpulled = () => { const v = PB.route().v; if (PB.onpulled) PB.onpulled(); if (v === 'home' || v === 'menu' || v === 'review' && !document.querySelector('.track')) PB.render(); };
+    const reload = () => { if (PB.reload()) PB.sync.onpulled(); };
+    window.addEventListener('storage', e => { if (e.key === null || e.key === 'pebble.v1' || e.key === 'pebble.reset') reload(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reload(); });
     PB.sync.start();
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   };
