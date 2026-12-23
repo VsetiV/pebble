@@ -4,26 +4,43 @@
   const unitOf = l => PB.UNITS.find(u => u.n === l.unit);
   const unitDone = u => PB.LESSONS.filter(l => l.unit === u.n).every(l => PB.S.done[l.id]);
   PB.plural = (n, one, few, many) => { const d = n % 10, h2 = n % 100; return `${n} ${d === 1 && h2 !== 11 ? one : d > 1 && d < 5 && (h2 < 12 || h2 > 14) ? few : many}`; };
-  const COLORS = ['coral', 'peach', 'sage', 'sand', 'chalk', 'ink'];
-  const stoneSvg = (u, cls = 'stone') => `<svg class="${cls}" viewBox="0 0 64 52" aria-hidden="true">${PB.stone(4, 6, 56, 40, u.color || COLORS[(u.n - 1) % COLORS.length], { speck: u.color === 'chalk' })}</svg>`;
+  const inUnit = u => { const ls = PB.LESSONS.filter(l => l.unit === u.n); return { ls, d: ls.filter(l => PB.S.done[l.id]).length }; };
+  const chev = PB.icon('chev').replace('<svg', '<svg class="chev"');
+  const row = (href, text, note = '', cls = '', pre = '') => `<li class="${cls}"><a href="${href}">${pre}<span>${text}</span>${note ? `<em>${note}</em>` : ''}${chev}</a></li>`;
+  const unitRows = next => `<ul class="rows">${PB.UNITS.map(u => { const { ls, d } = inUnit(u); return row('#unit/' + u.n, esc(u.title), next && next.unit === u.n ? '<b>сейчас</b>' : `${d} из ${ls.length}`, '', `<span class="n">${u.n}</span>`); }).join('')}</ul>`;
+  const NEWKEY = 'pebble.newkey'; // the unit just finished: its key drops into place on the next visit home
+
+  // The place in an unfinished lesson: kept on this device by step key, so new steps in a lesson don't shift it
+  const POS = 'pebble.pos', stepKey = it => PB.stepKey ? PB.stepKey(it.lesson, it.step, it.i) : `${it.lesson.id}:${it.i}`;
+  const readPos = () => { try { return JSON.parse(localStorage.getItem(POS)) || {}; } catch (e) { return {}; } };
+  const setPos = (id, v) => { const p = readPos(); if (v) p[id] = v; else delete p[id]; try { localStorage.setItem(POS, JSON.stringify(p)); } catch (e) {} };
+  // index of the first step not done yet (0 = nothing saved)
+  const posOf = l => { const p = readPos()[l.id]; if (!p) return 0; const i = l.steps.findIndex((step, i) => stepKey({ lesson: l, step, i }) === p.last); return i < 0 || i + 1 >= l.steps.length ? 0 : i + 1; };
 
   // Player: run a list of {lesson, step, i} items; onDone(results)
-  function player(main, items, { title, onClose, onStep, onDone, exitQ }) {
+  function player(main, items, { title, onClose, onStep, onDone, exitQ, saveAs }) {
     let k = 0; const results = [];
+    const saved = saveAs && posOf(saveAs) ? readPos()[saveAs.id] : null;
+    if (saved) { k = posOf(saveAs); for (let j = 0; j < k; j++) results.push({ it: items[j], ok: !(saved.miss || []).includes(stepKey(items[j])) }); }
     const top = h(`<div class="lbar"><button class="round" type="button" aria-label="Закрыть">${PB.icon('close')}</button><div class="track" role="progressbar" aria-label="Прогресс" aria-valuemin="0" aria-valuemax="${items.length}"><i style="transform:scaleX(0)"></i></div></div>`);
     main.appendChild(top);
-    if (title) main.appendChild(h(`<p class="label ltitle">${esc(title)}</p>`));
+    if (title) main.appendChild(h(`<h1 class="label ltitle">${esc(title)}</h1>`));
+    if (saved) {
+      const n = h(`<p class="resume">Продолжаем с задания ${k + 1}. <button class="link" type="button">Начать урок сначала</button></p>`);
+      n.querySelector('button').addEventListener('click', () => { setPos(saveAs.id); PB.render(); });
+      main.appendChild(n);
+    }
     const host = h('<div></div>'), act = h('<div class="actions"><button class="btn primary wide" type="button"></button></div>');
     main.appendChild(host); main.appendChild(act);
     const btn = act.querySelector('button'); let handler = null;
     btn.addEventListener('click', () => handler && handler());
-    // leaving midway loses the lesson, so ask inline (no system dialog)
-    const conf = h(`<div class="confirm" role="alertdialog" aria-label="Выйти?" hidden><p>${esc(exitQ || 'Выйти? Урок придётся начать сначала.')}</p><div class="btnrow"><button class="btn primary" type="button">Остаться</button><button class="btn" type="button">Выйти</button></div></div>`);
+    // a lesson keeps its place, so it closes at once; a review is lost midway, so ask inline (no system dialog)
+    const conf = h(`<div class="confirm" role="alertdialog" aria-label="Выйти?" hidden><p>${esc(exitQ || 'Выйти?')}</p><div class="btnrow"><button class="btn primary" type="button">Остаться</button><button class="btn" type="button">Выйти</button></div></div>`);
     top.after(conf);
     const [stay, leave] = conf.querySelectorAll('button');
     stay.addEventListener('click', () => { conf.hidden = true; });
     leave.addEventListener('click', onClose);
-    top.querySelector('button').addEventListener('click', () => { if (k > 0 && k < items.length) { conf.hidden = false; stay.focus(); } else onClose(); });
+    top.querySelector('button').addEventListener('click', () => { if (!saveAs && k > 0 && k < items.length) { conf.hidden = false; stay.focus(); } else onClose(); });
     // Enter presses the main button when the cursor is not in the code editor
     const onKey = e => {
       if (!document.body.contains(act)) return document.removeEventListener('keydown', onKey);
@@ -41,7 +58,7 @@
         test: !!it.lesson.test && !it.key,
         btn: (label, fn, primary = true, disabled = false) => { btn.textContent = label; handler = fn; btn.disabled = !!disabled || !fn; btn.className = 'btn wide' + (primary ? ' primary' : ''); },
         emph: () => btn.classList.add('primary'),
-        complete: (ok, o = {}) => { results.push({ it, ok }); onStep && onStep(it, ok); ctx.btn(k + 1 >= items.length ? 'Готово' : 'Дальше', () => { k++; show(); window.scrollTo({ top: 0 }); }, !o.quiet); if (it.step.t !== 'learn') requestAnimationFrame(() => act.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); },
+        complete: (ok, o = {}) => { results.push({ it, ok }); onStep && onStep(it, ok); if (saveAs) setPos(saveAs.id, k + 1 >= items.length ? null : { last: stepKey(it), miss: results.filter(r => !r.ok).map(r => stepKey(r.it)) }); ctx.btn(k + 1 >= items.length ? 'Готово' : 'Дальше', () => { k++; const n = main.querySelector('.resume'); if (n) n.remove(); show(); window.scrollTo({ top: 0 }); }, !o.quiet); if (it.step.t !== 'learn') requestAnimationFrame(() => act.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); },
       };
       PB.steps[it.step.t](card, it.step, ctx);
     }
@@ -49,32 +66,38 @@
   }
 
   V.home = { title: '', render(main) {
-    const next = PB.nextLesson(), doneN = Object.keys(PB.S.done).length, total = PB.LESSONS.length;
-    const finishedUnits = PB.UNITS.filter(unitDone).length, due = PB.dueKeys().length;
-    main.appendChild(h(`<div class="hero"><h1 class="h1">${doneN ? 'Продолжаем<br><b>Python</b>' : 'Python<br><b>с нуля</b>'}</h1>${PB.stack(Math.max(3, finishedUnits + 1))}</div>`));
-    if (next) {
-      const u = unitOf(next);
-      main.appendChild(h(`<a class="card cont" href="#lesson/${next.id}"><span class="label">Блок ${u.n} · ${esc(u.title)}</span><h2 class="h2">${esc(next.title)}</h2><div class="meta"><span>${PB.plural(next.steps.length, 'шаг', 'шага', 'шагов')}</span><span>≈ ${next.minutes || 10} мин</span></div><div class="track" aria-hidden="true"><i style="transform:scaleX(${doneN / total})"></i></div><div class="btn primary wide" style="margin-top:20px">${doneN ? 'Продолжить' : 'Начать первый урок'}</div></a>`));
-    } else main.appendChild(h(`<div class="card"><h2 class="h2">Все ${total} уроков пройдены</h2><p class="muted" style="margin-top:6px">Повторяй и пиши свои программы в песочнице.</p></div>`));
-    main.appendChild(h(`<div class="tiles"><a class="tile" href="#sandbox"><span class="ic">${PB.icon('code')}</span><span>Песочница<small>свой код</small></span></a><a class="tile" href="#review"><span class="ic">${PB.icon('review')}</span><span>Повторение${due ? `<span class="badge">${due}</span>` : ''}<small>${due ? 'пора освежить' : 'пока нечего'}</small></span></a></div>`));
-    main.appendChild(h(`<h2 class="h2" style="margin-bottom:6px">Путь</h2>`));
-    const ul = h('<ul class="path"></ul>');
-    PB.UNITS.forEach(u => {
-      const ls = PB.LESSONS.filter(l => l.unit === u.n), d = ls.filter(l => PB.S.done[l.id]).length;
-      const open = next && next.unit === u.n;
-      const li = h(`<li class="unit"><details${open ? ' open' : ''}><summary>${stoneSvg(u)}<span><h3>${u.n}. ${esc(u.title)}</h3><span class="sub">${d} из ${ls.length}${u.sub ? ' · ' + esc(u.sub) : ''}</span></span>${PB.icon('chev').replace('<svg', '<svg class="chev"')}</summary><ul class="lessons">${ls.map(l => `<li class="${PB.S.done[l.id] ? 'done' : next && next.id === l.id ? 'now' : ''}"><a href="#lesson/${l.id}"><span class="dot"></span><span>${esc(l.title)}</span></a></li>`).join('')}</ul></details></li>`);
-      ul.appendChild(li);
-    });
-    main.appendChild(ul);
+    const next = PB.nextLesson(), doneN = Object.keys(PB.S.done).length, total = PB.LESSONS.length, last = PB.UNITS.length;
+    const due = PB.dueKeys().length, at = next ? posOf(next) : 0, u = next && unitOf(next);
+    let fresh = 0; try { fresh = +sessionStorage.getItem(NEWKEY); sessionStorage.removeItem(NEWKEY); } catch (e) {}
+    const info = !next ? 'можно повторять и писать своё' : at ? `задание ${at + 1} из ${next.steps.length}` : `${PB.plural(next.steps.length, 'задание', 'задания', 'заданий')}, ${PB.plural(next.minutes || 10, 'минута', 'минуты', 'минут')}`;
+    const keys = PB.UNITS.map(x => {
+      const { ls, d } = inUnit(x), st = next && next.unit === x.n ? 'on' : d === ls.length ? 'done' : d ? 'part' : '';
+      return PB.key(x.n, st, `Блок ${x.n}. ${x.title}: ${st === 'on' ? 'сейчас, ' : ''}${d} из ${ls.length}`, '#unit/' + x.n, (x.n === last ? 'w3' : '') + (fresh === x.n ? ' land' : ''));
+    }).join('');
+    main.appendChild(h(`<div class="home"><div class="dev"><div class="scr"><small>${next ? `Блок ${u.n}. ${esc(u.title)}` : 'Весь курс'}</small><h1>${next ? esc(next.title) : `Все ${total} уроков пройдены`}</h1><div class="c">${info}</div><div class="track" role="progressbar" aria-label="Весь курс" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneN}"><i style="transform:scaleX(${doneN / total})"></i></div></div><nav class="kb" aria-label="Блоки курса">${keys}</nav></div>
+      <a class="btn primary wide" href="${next ? '#lesson/' + next.id : '#sandbox'}">${!next ? 'Открыть песочницу' : at ? 'Продолжить урок' : doneN ? 'Начать урок' : 'Начать первый урок'}</a>
+      <div class="side"><ul class="rows">${row('#sandbox', 'Песочница', 'свой код')}${row('#review', 'Повторение', due ? `<b>${PB.plural(due, 'задание', 'задания', 'заданий')}</b>` : 'пока нечего')}${row('#path', 'Весь путь', `${doneN} из ${total}`, 'topath')}</ul><section class="path"><h2 class="h2">Весь путь</h2>${unitRows(next)}</section></div></div>`));
+  } };
+
+  V.path = { title: 'Весь путь', render(main) {
+    main.appendChild(h(`<div><h1 class="h1" style="margin:6px 0 6px">Весь путь</h1><p class="muted">Пройдено ${Object.keys(PB.S.done).length} из ${PB.LESSONS.length} уроков</p><div style="margin-top:12px">${unitRows(PB.nextLesson())}</div></div>`));
+  } };
+
+  V.unit = { title: 'Блок', render(main, n) {
+    const u = PB.UNITS.find(x => x.n === +n); if (!u) return PB.go('#home');
+    const { ls, d } = inUnit(u), next = PB.nextLesson(), go = (next && next.unit === u.n ? next : ls.find(l => !PB.S.done[l.id])) || ls[0], at = posOf(go);
+    main.appendChild(h(`<div class="unit"><div class="lbar"><a class="round" href="#home" aria-label="На главную">${PB.icon('back')}</a><span class="label">Блок ${u.n} из ${PB.UNITS.length}</span></div>${PB.unitArt(u.n)}<div class="side"><h1 class="h1">${esc(u.title)}</h1><p class="muted">${esc(/^[а-я]/.test(u.sub) ? u.sub[0].toUpperCase() + u.sub.slice(1) : u.sub)}. Пройдено ${d} из ${ls.length}</p>
+      <ul class="rows">${ls.map(l => { const done = PB.S.done[l.id], now = !done && l === go; return row('#lesson/' + l.id, esc(l.title), `${l.minutes || 10} мин`, done ? 'done' : now ? 'now' : '', `<span class="dot">${done ? PB.icon('check') : ''}</span>`); }).join('')}</ul>
+      <a class="btn primary wide" href="#lesson/${go.id}">${d === ls.length ? 'Пройти ещё раз' : at ? 'Продолжить урок' : 'Начать урок'}</a></div></div>`));
   } };
 
   V.lesson = { title: 'Урок', wide: true, render(main, id) {
     const l = PB.lesson(id); if (!l) return PB.go('#home');
     const u = unitOf(l);
     player(main, l.steps.map((step, i) => ({ lesson: l, step, i })), {
-      title: `${u.n}. ${u.title} · ${l.title}`,
+      title: `Блок ${u.n}. ${l.title}`, saveAs: l,
       onClose: () => PB.go('#home'),
-      onStep: (it, ok) => { if (PB.inReview(it.step)) PB.addReview(PB.stepKey(l, it.step, it.i)); },
+      onStep: (it, ok) => { if (PB.inReview(it.step)) { PB.addReview(PB.stepKey(l, it.step, it.i)); PB.save(); } },
       onDone: res => {
         const wasDone = !!PB.S.done[l.id];
         PB.S.done[l.id] = PB.S.done[l.id] || Date.now(); PB.markDay(); PB.save();
@@ -82,9 +105,10 @@
         // after a test: which lessons to look at again
         const again = l.test ? [...new Set(res.filter(r => !r.ok).map(r => r.it.step.from))].map(PB.lesson).filter(Boolean) : [];
         const recap = !l.test ? '' : `<div class="card txt" style="text-align:left"><p class="label" style="margin-bottom:6px">${again.length ? 'Стоит повторить' : 'Всё с первого раза'}</p>${again.length ? again.map(x => `<p><a href="#lesson/${x.id}">${esc(x.title)}</a></p>`).join('') : '<p>Блок усвоен, можно идти дальше.</p>'}</div>`;
-        const fin = PB.UNITS.filter(unitDone).length;
+        const full = unitDone(u) && !wasDone, left = PB.UNITS.filter(x => !unitDone(x)).length;
+        if (full) try { sessionStorage.setItem(NEWKEY, u.n); } catch (e) {}
         main.innerHTML = '';
-        main.appendChild(h(`<div class="empty stack">${PB.stack(Math.max(1, fin + (wasDone ? 1 : 1))).replace('class="pebbles"', 'class="pebbles drop"')}<h1 class="h1"><b>${l.test ? 'Контрольная сдана' : 'Урок пройден'}</b></h1><p class="done-n">Выполнено ${res.length} из ${res.length}</p><p class="muted">${esc(l.title)} · с первого раза ${right}</p>${recap}${l.recap ? `<div class="card txt" style="text-align:left"><p class="label" style="margin-bottom:6px">Главное</p>${l.recap.map(r => `<p>${PB.txt(r)}</p>`).join('')}</div>` : ''}<div class="stack">${nx ? `<a class="btn primary wide" href="#lesson/${nx.id}">Дальше: ${esc(nx.title)}</a>` : ''}<a class="btn wide" href="#home">На главную</a></div></div>`));
+        main.appendChild(h(`<div class="empty stack">${PB.bigKey(u.n, !full)}<h1 class="h1">${full ? 'Новая клавиша' : l.test ? 'Контрольная сдана' : 'Урок пройден'}</h1>${full ? `<p class="muted">Блок «${esc(u.title)}» пройден${l.test ? ', контрольная сдана' : ''}. ${left ? `Осталось ${PB.plural(left, 'клавиша', 'клавиши', 'клавиш')}.` : 'Клавиатура собрана.'}</p>` : ''}<p class="done-n">Верно с первого раза: ${right} из ${res.length}</p>${recap}${l.recap ? `<div class="card txt" style="text-align:left"><p class="label" style="margin-bottom:6px">Главное</p>${l.recap.map(r => `<p>${PB.txt(r)}</p>`).join('')}</div>` : ''}<div class="stack">${nx ? `<a class="btn primary wide" href="#lesson/${nx.id}">Дальше: ${esc(nx.title)}</a>` : ''}<a class="btn wide" href="#home">На главную</a></div></div>`));
       },
     });
   } };
@@ -94,14 +118,14 @@
     let codes = 0; const keys = PB.dueKeys().filter(k => PB.findStep(k).step.t !== 'write' || codes++ < 2).slice(0, 12);
     if (!keys.length) {
       const all = Object.keys(PB.S.review).length;
-      main.appendChild(h(`<div class="empty stack">${PB.stack(2)}<h1 class="h1"><b>Пока нечего</b><br>повторять</h1><p class="muted">${all ? 'Всё свежее. Задания вернутся через 1, 3, 7 и 16 дней, чтобы закрепиться в памяти.' : 'Пройди первый урок — задания из него вернутся сюда завтра.'}</p><a class="btn wide" href="#home">На главную</a></div>`));
+      main.appendChild(h(`<div class="empty stack"><h1 class="h1"><b>Пока нечего</b><br>повторять</h1><p class="muted">${all ? 'Всё свежее. Задания вернутся через 1, 3, 7 и 16 дней, чтобы закрепиться в памяти.' : 'Пройди первый урок — задания из него вернутся сюда завтра.'}</p><a class="btn wide" href="#home">На главную</a></div>`));
       return;
     }
     player(main, keys.map(PB.reviewItem), {
-      title: `Повторение · ${keys.length}`,
+      title: `Повторение, ${PB.plural(keys.length, 'задание', 'задания', 'заданий')}`,
       onClose: () => PB.go('#home'), exitQ: 'Закончить повторение? Остальные задания подождут.',
       onStep: (it, ok) => PB.gradeReview(it.key, ok),
-      onDone: res => { PB.markDay(); PB.save(); main.innerHTML = ''; main.appendChild(h(`<div class="empty stack">${PB.stack(3).replace('class="pebbles"', 'class="pebbles drop"')}<h1 class="h1"><b>Готово</b></h1><p class="muted">Верно ${res.filter(r => r.ok).length} из ${res.length}. Ошибки вернутся завтра.</p><a class="btn primary wide" href="#home">На главную</a></div>`)); },
+      onDone: res => { PB.markDay(); PB.save(); main.innerHTML = ''; main.appendChild(h(`<div class="empty stack"><h1 class="h1"><b>Готово</b></h1><p class="muted">Верно ${res.filter(r => r.ok).length} из ${res.length}. Ошибки вернутся завтра.</p><a class="btn primary wide" href="#home">На главную</a></div>`)); },
     });
   } };
 
@@ -111,7 +135,7 @@
     sb.appendChild(left); sb.appendChild(right); main.appendChild(sb);
     const run = () => PB.busy(row.querySelector('#run'), async () => { out.loading(); const code = ed.get(); out.show(await PB.py.run(code, inp.get().split('\n').filter((x, i, a) => x !== '' || i < a.length - 1), { echo: true }), code); });
     const ed = PB.editor(left, { code: PB.S.sandbox, label: 'Код', rows: 10, onChange: v => { PB.S.sandbox = v; PB.S.sbT = Date.now(); PB.save(); }, onRun: run });
-    const row = h(`<div class="btnrow" style="margin-top:8px"><button class="btn primary" type="button" id="run">${PB.icon('play')}<span>Запустить</span></button><button class="btn" type="button" id="clr">${PB.icon('reset')}<span>Очистить</span></button></div>`);
+    const row = h(`<div class="btnrow" style="margin-top:12px"><button class="btn primary" type="button" id="run">${PB.icon('play')}<span>Запустить</span></button><button class="btn" type="button" id="clr">${PB.icon('reset')}<span>Очистить</span></button></div>`);
     left.appendChild(row);
     right.appendChild(h('<div class="label" style="margin:0 0 6px 4px">Ввод — каждая строка отвечает на один input()</div>'));
     const inp = PB.editor(right, { code: PB.S.sandboxIn, label: 'Ввод для input()', rows: 2, keys: false, onChange: v => { PB.S.sandboxIn = v; PB.S.sbT = Date.now(); PB.save(); } });
@@ -132,12 +156,12 @@
 
   V.menu = { title: 'Меню', render(main) {
     main.appendChild(h(`<h1 class="h1" style="margin:6px 0 16px"><b>Меню</b></h1>`));
-    main.appendChild(h(`<div class="card"><ul class="list">
+    main.appendChild(h(`<ul class="rows">
       <li><a href="#home"><span class="ic">${PB.icon('home')}</span>Путь и уроки</a></li>
       <li><a href="#sandbox"><span class="ic">${PB.icon('code')}</span>Песочница</a></li>
       <li><a href="#review"><span class="ic">${PB.icon('review')}</span>Повторение</a></li>
-      <li><a href="#sync"><span class="ic">${PB.icon('review')}</span>Синхронизация<small class="list-note">${PB.sync.on() ? 'включена' : 'выключена'}</small></a></li>
-      <li><a href="#about"><span class="ic">${PB.icon('info')}</span>Как это работает</a></li></ul></div>`));
+      <li><a href="#sync"><span class="ic">${PB.icon('cloud')}</span>Синхронизация<em>${PB.sync.on() ? 'включена' : 'выключена'}</em></a></li>
+      <li><a href="#about"><span class="ic">${PB.icon('info')}</span>Как это работает</a></li></ul>`));
     main.appendChild(h(`<div class="danger"><button class="link" type="button" id="reset">Начать заново</button><p class="muted">Сотрёт все пройденные уроки и повторения${PB.sync.on() ? ' на всех устройствах' : ''}.</p></div>`));
     let tm;
     main.querySelector('#reset').addEventListener('click', e => {
@@ -145,7 +169,7 @@
       if (b.dataset.armed) {
         const keep = { sandbox: PB.S.sandbox, sandboxIn: PB.S.sandboxIn, sbT: PB.S.sbT };
         // the epoch makes the other synced devices start over too; without sync only this device does
-        localStorage.setItem('pebble.v1', JSON.stringify(PB.sync.on() ? { ...keep, epoch: Date.now() } : { ...keep, epoch: PB.S.epoch })); PB.markReset();
+        localStorage.setItem('pebble.v1', JSON.stringify(PB.sync.on() ? { ...keep, epoch: Date.now() } : { ...keep, epoch: PB.S.epoch })); PB.markReset(); localStorage.removeItem(POS);
         if (PB.sync.on()) { location.reload(); return; }
         location.hash = '#home'; location.reload(); return;
       }
