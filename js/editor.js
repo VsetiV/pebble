@@ -38,12 +38,12 @@
     const d = t.scrollWidth - m.getBoundingClientRect().width; t.remove(); m.remove(); return nudge = d > 1.5 && d < 9 ? 3 : 0;
   };
   PB.editor = (host, opts = {}) => {
-    const plain = opts.keys === false, el = PB.h(`<div class="ed"><div class="box"><div class="in">${plain ? '' : '<pre class="hl" aria-hidden="true" translate="no"></pre>'}<textarea ${opts.id ? `id="${opts.id}" ` : ''}aria-label="${PB.esc(opts.label || 'Код')}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" wrap="off" translate="no"${plain ? '' : ' aria-description="Tab ставит отступ. Чтобы выйти из кода, нажми Esc, потом Tab"'}></textarea></div></div>${plain ? '' : `<div class="keys" role="toolbar" aria-label="Быстрые клавиши"><div class="strip"></div>${opts.onRun ? `<button class="key go" type="button" aria-label="Запустить">${PB.icon('play')}</button>` : ''}</div>`}</div>`);
+    const plain = opts.keys === false, el = PB.h(`<div class="ed"><div class="box"><div class="in">${plain ? '' : '<pre class="hl" aria-hidden="true" translate="no"></pre>'}<textarea ${opts.id ? `id="${opts.id}" ` : ''}aria-label="${PB.esc(opts.label || 'Код')}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" wrap="off" translate="no"${plain ? '' : ' placeholder="Пиши код здесь" aria-description="Tab ставит отступ. Чтобы выйти из кода, нажми Esc, потом Tab"'}></textarea></div></div>${plain ? '' : `<div class="keys" role="toolbar" aria-label="Быстрые клавиши"><div class="strip"></div>${opts.onRun ? `<button class="key go" type="button" aria-label="Запустить">${PB.icon('play')}</button>` : ''}</div>`}</div>`);
     const ta = el.querySelector('textarea'), hl = el.querySelector('.hl'); ta.value = opts.code || ''; let bad = 0;
     // colours and height follow the text
     const rows = () => {
-      const ls = ta.value.split('\n'); ta.rows = Math.max(opts.rows || 6, ls.length + (hl ? 0 : 1)); if (!hl) return;
-      hl.innerHTML = ls.map((l, i) => `<span class="ln${bad === i + 1 ? ' err' : ''}">${PB.hlLine(l) || ' '}</span>`).join(''); hl.style.minHeight = (opts.rows || 6) * 26 + 34 + 'px';
+      const ls = ta.value.split('\n'); ta.rows = Math.max(opts.rows || 3, ls.length + (hl ? 0 : 1)); if (!hl) return;
+      hl.innerHTML = ls.map((l, i) => `<span class="ln${bad === i + 1 ? ' err' : ''}">${PB.hlLine(l) || ' '}</span>`).join(''); hl.style.setProperty('--min', (opts.rows || 3) * 26 + 32 + 'px');
     };
     // the line where the program broke; it stops glowing as soon as the text is changed
     const mark = n => { if (bad === (n || 0)) return; bad = n || 0; rows(); };
@@ -94,14 +94,16 @@
     const sc = () => el.closest('.scroll'), touch = matchMedia('(pointer: coarse)');
     ta.addEventListener('focus', () => { if (plain || !touch.matches) return; el.classList.add('typing'); const s = sc(); if (s) { s.classList.add('typing'); requestAnimationFrame(() => { s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top - 12; }); } });
     // the row leaves only after the tap that closed the keyboard, or the button under the finger would move away from it
-    const away = () => { const s = sc(); if (document.activeElement === ta || !el.classList.contains('typing')) return; (opts.flow || (f => f()))(() => { el.classList.remove('typing'); if (s) s.classList.remove('typing'); }); };
+    const drop = () => { const s = sc(); el.classList.remove('typing'); if (s) s.classList.remove('typing'); };
+    const away = () => { if (document.activeElement === ta || !el.classList.contains('typing')) return; (opts.flow || (f => f()))(drop); };
     ta.addEventListener('blur', () => { document.addEventListener('pointerup', () => setTimeout(away, 80), { once: true }); setTimeout(away, 400); });
     const kr = el.querySelector('.strip'), go = el.querySelector('.go');
     if (kr) KEYS.forEach(([lab, txt, back]) => { const b = PB.h(`<button class="key" type="button">${PB.esc(lab)}</button>`); b.addEventListener('pointerdown', e => e.preventDefault()); b.addEventListener('click', () => lab === 'Tab' ? (ta.focus(), tab()) : insert(txt, back)); kr.appendChild(b); });
     if (go) go.addEventListener('click', () => opts.onRun());
     host.appendChild(el); rows(); if (hl && el.isConnected) el.style.setProperty('--nudge', inner(ta) + 'px');
     return { el, ta, mark, get: () => ta.value, set: v => { ta.value = v; bad = 0; rows(); }, put: v => { ta.select(); insert(v); }, clear: () => { ta.select(); insert(''); },
-      // the work is handed over: let the phone keyboard go
-      done: () => { if (touch.matches && document.activeElement === ta) ta.blur(); } };
+      // the work is handed over: let the phone keyboard go. Its key row goes at once, inside the same change that shows the result:
+      // a row that left later took 62 px away after the place of the result had been counted, and its start slipped under the bar
+      done: () => { if (touch.matches && document.activeElement === ta) ta.blur(); drop(); }, bad: () => el.querySelector('.hl .err') };
   };
 })(window.PB = window.PB || {});

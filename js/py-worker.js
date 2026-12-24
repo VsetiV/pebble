@@ -15,7 +15,7 @@ def __pb_input(prompt=""):
         raise EOFError("EOF when reading a line")
     line = line.rstrip("\\n")
     if __pb_echo:
-        print(line)
+        print("\\x02" + line + "\\x03")  # marks of what was typed in, for PB.outPanel
     return line
 def __pb_msg(e):
     # real tracebacks add "Did you mean ..."; str(e) does not

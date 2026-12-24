@@ -5,8 +5,8 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   PB.esc = esc;
   PB.h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-  // inline `code` in Russian text; a short word («в», «и», «не») never hangs at the end of a line, a dash never starts one
-  const glue = t => t.replace(/(^|[\s(«])((?:[а-яё]{1,2} )+)/gi, (m, a, b) => a + b.replace(/ /g, '\u00a0')).replace(/ — /g, '\u00a0— ');
+  // inline `code` in Russian text; a short word («в», «и», «не», «это») never hangs at the end of a line, a dash never starts one
+  const glue = t => t.replace(/(^|[\s(«])((?:(?:[а-яё]{1,2}|\d|это) )+)/gi, (m, a, b) => a + b.replace(/ /g, '\u00a0')).replace(/ — /g, '\u00a0— ');
   PB.txt = s => esc(s).split(/`([^`]+)`/).map((t, i) => i % 2 ? `<code>${t}</code>` : glue(t)).join('');
 
   const I = {
@@ -46,16 +46,16 @@
 
   // What the program printed: a sheet of paper that comes out from under the code; a free one is a card of its own. An error card stands below it
   PB.outPanel = free => {
-    const el = PB.h('<div class="out' + (free ? ' free' : '') + '" aria-live="polite" data-own="1" hidden><div class="slot"><div class="paper"><div class="label">Вывод</div><pre class="mono" translate="no"></pre></div></div><div class="errbox"></div></div>');
+    const el = PB.h('<div class="out' + (free ? ' free' : '') + '" aria-live="polite" data-own="1" hidden><div class="slot"><div class="paper"><div class="label">Вывод</div><pre class="mono" translate="no"></pre></div></div><div class="errbox" hidden></div></div>');
     const pre = el.querySelector('pre'), slot = el.querySelector('.slot'), paper = el.querySelector('.paper'), eb = el.querySelector('.errbox');
-    let gone = -1e3; const wipe = () => { const c = eb.firstChild; if (c) { PB.motion.melt(c); c.remove(); gone = performance.now(); } };
+    let gone = -1e3; const wipe = () => { const c = eb.firstChild; if (c) { PB.motion.melt(c); c.remove(); gone = performance.now(); } eb.hidden = true; };
     const slide = () => { if (free) return PB.motion.enter(slot); const h = paper.offsetHeight; if (h) PB.motion.run(paper, [{ transform: `translateY(${-h}px)` }, { transform: 'none' }], 440); };
     el.show = r => {
-      const was = !el.hidden && !slot.hidden; wipe(); el.classList.remove('wait'); el.hidden = false; pre.textContent = r.out || '';
-      slot.hidden = !!r.err && !r.out; if (r.err) { const c = PB.errCard(r.err); eb.appendChild(c); PB.motion.enter(c, Math.max(0, 100 - performance.now() + gone)); }
+      const was = !el.hidden && !slot.hidden; wipe(); el.classList.remove('wait'); el.hidden = false; pre.innerHTML = esc(r.out || '').replace(/\x02/g, '<i class="typed">').replace(/\x03/g, '</i>'); // typed in by input(), not printed
+      slot.hidden = !!r.err && !r.out; if (r.err) { const c = PB.errCard(r.err); eb.hidden = false; eb.appendChild(c); PB.motion.enter(c, Math.max(0, 100 - performance.now() + gone)); }
       if (!was) slide();
     };
-    el.loading = () => { const was = !el.hidden && !slot.hidden; wipe(); el.hidden = slot.hidden = false; el.classList.add('wait'); pre.textContent = PB.py.state === 'ready' ? '' : 'Загружаю Python. В первый раз это до полуминуты'; if (!was) slide(); };
+    el.loading = () => { const was = !el.hidden && !slot.hidden; wipe(); el.hidden = slot.hidden = false; el.classList.add('wait'); pre.textContent = PB.py.state === 'ready' ? '' : 'Загружаю Python. В первый раз это до полуминуты.'; if (!was) slide(); };
     return el;
   };
   // a button that was switched off or hidden loses the keyboard focus: give it back, unless the person has gone elsewhere
@@ -68,7 +68,7 @@
   };
   PB.errCard = err => {
     const e = PB.explain(err);
-    return PB.h(`<div class="fb no"><b>${esc(e.title)}${e.line ? ` · строка ${e.line}` : ''}</b><p>${PB.txt(e.text)}</p>${e.raw ? `<div class="raw" translate="no">${esc(e.raw)}</div>` : ''}</div>`);
+    return PB.h(`<div class="fb no"><b>${e.line ? `Строка\u00a0${e.line}. ` : ''}${esc(e.title)}</b><p>${PB.txt(e.text)}</p>${e.raw ? `<div class="raw" translate="no">${esc(e.raw)}</div>` : ''}</div>`);
   };
 
   // ---- Screens. The page itself never scrolls (bars stay put on the iPhone); every screen is a layer with a bar, a scroller and a dock
@@ -85,17 +85,26 @@
   };
   PB.render = () => {
     const at = PB.route(), { v, arg } = at, view = PB.views[v], old = cur, key = v + '/' + arg, again = old && old.key === key, el = make(v), main = el.querySelector('main');
-    const ui = { el, main, dock: el.querySelector('.dock'), first: !old,
+    const ui = { el, main, dock: el.querySelector('.dock'), first: !old, sc: main, seat: null,
       // back arrow and a small title that shows up when the big one has scrolled away
       bar: (html, title) => { el.querySelector('.bar').innerHTML = html + (title ? `<span class="bt">${esc(title)}</span>` : ''); },
       back: (label, title) => { ui.bar(`<button class="round" type="button" aria-label="Назад">${PB.icon('back')}</button>${label ? `<span class="label">${label}</span>` : ''}`, title); el.querySelector('.bar button').addEventListener('click', () => PB.back()); },
-      fit: (sc = main) => sc.style.setProperty('--dock', (ui.dock.hidden ? 0 : ui.dock.offsetHeight) + 'px') };
+      fit: (sc = ui.sc) => { ui.sc = sc; sc.style.setProperty('--dock', ui.dock.hidden || ui.dock.matches('.seat.open') ? 'var(--safe)' : ui.dock.offsetHeight + 'px'); edge(); },
+      // side by side the dock stands in the column of the work (host), otherwise at the bottom of the screen
+      place: host => { const d = ui.dock, on = PB.motion.wide() && host; ui.seat = host; d.classList.toggle('seat', !!on); el.classList.toggle('seated', !!on); if (on ? host.lastElementChild !== d : d.parentNode !== el) (on || el).append(d); },
+      watch: sc => { sc.addEventListener('scroll', edge, { passive: true }); if (window.ResizeObserver) { const ro = new ResizeObserver(edge); [sc, ...sc.children].forEach(x => ro.observe(x)); } } };
+    // is there something of the page under the bar, under the dock
+    const edge = () => {
+      const sc = ui.sc, d = ui.dock; if (!sc.isConnected) return; el.classList.toggle('scrolled', sc.scrollTop > 2);
+      el.classList.toggle('more', !d.hidden && (d.matches('.seat') ? d.parentNode.offsetTop + d.parentNode.offsetHeight > d.offsetTop + d.offsetHeight + 2 // offsets do not notice that it may be gliding just now
+        : !!sc.lastElementChild && sc.lastElementChild.getBoundingClientRect().bottom > d.getBoundingClientRect().top + 2));
+    };
     const top = old ? old.querySelector('main').scrollTop : 0;
-    PB.onpulled = null; el.key = key; el.at = at; cur = el; app.prepend(el); view.render(main, arg, ui);
+    PB.onpulled = null; el.key = key; el.at = at; el.ui = ui; cur = el; app.prepend(el); view.render(main, arg, ui);
     if (cur !== el) return; // the view sent us elsewhere
     ui.fit(); main.scrollTop = again ? top : dir < 0 && places[pos] || 0;
-    const h1 = main.querySelector('.h1'), seen = () => el.classList.toggle('scrolled', main.scrollTop > 2) | el.classList.toggle('past', !!h1 && h1.getBoundingClientRect().bottom < main.getBoundingClientRect().top + 6);
-    main.addEventListener('scroll', seen, { passive: true }); seen();
+    const h1 = main.querySelector('.h1'), seen = () => el.classList.toggle('past', !!h1 && h1.getBoundingClientRect().bottom < main.getBoundingClientRect().top + 6);
+    main.addEventListener('scroll', seen, { passive: true }); seen(); if (ui.sc === main) ui.watch(main);
     if (old) { const [how, r] = again || silent ? [] : kind(old.at, at, old, el); PB.motion.screen(el, old, how, r); main.focus({ preventScroll: true }); }
     silent = false; document.title = (view.title ? view.title + ' · ' : '') + 'Pebble';
   };
@@ -136,6 +145,7 @@
     });
     // iPhone: when the keyboard closes the page can stay shifted
     document.addEventListener('focusout', () => setTimeout(() => { const f = document.activeElement; if (!f || !f.matches('textarea, input')) scrollTo(0, 0); }, 80));
+    PB.motion.onwide(() => { const { ui } = cur; if (ui.seat) { ui.place(ui.seat); ui.fit(ui.sc); } }); // the phone was turned, the window was resized
     PB.render();
     // start loading Python soon after the first paint
     setTimeout(() => PB.py.ready(), 1200);

@@ -5,7 +5,8 @@
 (function (PB) {
   const GLIDE = 'cubic-bezier(.32,.72,0,1)', OUT = 'cubic-bezier(.23,1,.32,1)', SWING = 'cubic-bezier(.65,0,.35,1)';
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), big = matchMedia('(min-width: 900px)');
-  const M = PB.motion = { calm: () => calm.matches, big: () => big.matches };
+  const wide = matchMedia('(min-width: 900px), (orientation: landscape) and (max-height: 500px) and (min-width: 560px)'); // two columns, the same condition is in css/app.css
+  const M = PB.motion = { calm: () => calm.matches, big: () => big.matches, wide: () => wide.matches, onwide: f => wide.addEventListener('change', f) };
   const look = el => { const s = getComputedStyle(el); return { transform: s.transform, opacity: s.opacity }; };
   const moves = new WeakMap();
   // one animation per element; with "reduce motion" only the fade is left of it
@@ -53,20 +54,21 @@
     if (document.hidden) return kill(0);
     if (calm.matches || big.matches) {
       old.animate({ opacity: [1, 0] }, { duration: 90, easing: 'linear', fill: 'forwards' }); kill(90);
-      neu.animate({ opacity: [0, 1], transform: [calm.matches ? 'none' : 'translateX(24px)', 'none'] }, { duration: 340, easing: OUT, delay: 80, fill: 'backwards' }); return;
+      neu.animate({ opacity: [0, 1], transform: [calm.matches ? 'none' : 'translateX(24px)', 'none'] }, { duration: 320, easing: OUT, delay: 80, fill: 'backwards' }); return;
     }
-    const x = new DOMMatrix(getComputedStyle(old).transform).m41, w = old.offsetWidth, t = { duration: 440, easing: GLIDE, fill: 'both' };
+    const x = new DOMMatrix(getComputedStyle(old).transform).m41, w = old.offsetWidth, t = { duration: 320, easing: GLIDE, fill: 'both' };
     old.animate({ transform: [`translateX(${x}px)`, `translateX(${-w}px)`] }, t);
-    neu.animate({ transform: [`translateX(${x + w}px)`, 'none'] }, { ...t, fill: 'backwards' }); kill(500);
+    neu.animate({ transform: [`translateX(${x + w}px)`, 'none'] }, { ...t, fill: 'backwards' }); kill(380);
   };
 
-  // ---- Inside a page. Make the change, then let every block that moved glide from its old place; `show` ends up in the visible part
+  // ---- Inside a page. Make the change, then let every block that moved glide from its old place; `show` ends up in the visible part.
+  // The list goes from the least needed to the most needed: what does not fit is left out from its start. The line with the mistake is never left out: then the page stands so that it is at the top
   M.keep = els => {
     els = [].concat(els).filter(e => e && e.isConnected && e.offsetHeight); const sc = els[0] && els[0].closest('.scroll'); if (!sc) return;
     const box = sc.getBoundingClientRect(), dock = parseFloat(getComputedStyle(sc).getPropertyValue('--dock')) || 0; let rs = els.map(e => e.getBoundingClientRect());
     const span = () => [Math.min(...rs.map(r => r.top)), Math.max(...rs.map(r => r.bottom))]; let [a, b] = span();
-    if (b - a > box.height - dock - 34) { rs = rs.slice(-1); [a, b] = span(); } // no room for all of them: the last one matters most
-    const top = a - box.top - 14, low = b - box.bottom + dock + 20;
+    while (rs.length > 1 && b - a > box.height - dock - 28 && !els[els.length - rs.length].matches('.err, .pz-bad')) { rs.shift(); [a, b] = span(); }
+    const top = a - box.top - 14, low = b - box.bottom + dock + 14;
     if (low > 0) sc.scrollTop += Math.min(low, top); else if (top < 0) sc.scrollTop += top;
   };
   // what is taken away melts where it stood: a picture of it, nobody can press it or hear it read out
@@ -78,9 +80,9 @@
   };
   M.flow = (list, change, show) => {
     const was = new Map(list().map(el => [el, el.getBoundingClientRect()])), sc = was.size && [...was.keys()][0].closest('.scroll');
-    change(); if (show) M.keep(show());
+    change(); const els = list(); els.forEach(el => { const a = moves.get(el); if (a && !el.dataset.stay) a.cancel(); }); // before the places are measured: a block that is still gliding is not where it will be
+    if (show) M.keep(show());
     was.forEach((r, el) => { if (r.height && !el.matches('.pz-gap') && !(el.isConnected && el.offsetHeight)) M.melt(el, r, sc); });
-    const els = list(); els.forEach(el => { const a = moves.get(el); if (a && !el.dataset.stay) a.cancel(); });
     els.map(el => [el, was.get(el), el.getBoundingClientRect()]).forEach(([el, b, r]) => {
       if (!r.height) return;
       if (!b || !b.height) { if (!el.dataset.own) M.enter(el, 110); return; } // it shows up where the others have already made room
@@ -97,7 +99,7 @@
       { transform: 'translateY(-34px) scale(1.1) rotate(-2deg)', opacity: 1, offset: .3, easing: 'cubic-bezier(.5,0,.9,.6)' },
       { transform: 'translateY(4px)', offset: .56, easing: OUT }, { transform: 'translateY(-2px)', offset: .78, easing: SWING }, { transform: 'none', opacity: 1 }], 820, { delay, easing: 'linear' });
     if (a && key.offsetParent && key.parentNode.matches('.kb')) { // its empty socket is seen until then
-      const hole = PB.h('<div class="k hole" aria-hidden="true"><i></i></div>'); if (key.matches('.w3')) hole.classList.add('w3'); hole.style.cssText = `left:${key.offsetLeft}px;top:${key.offsetTop}px;width:${key.offsetWidth}px;height:${key.offsetHeight}px`; key.parentNode.append(hole); a.onfinish = () => hole.remove();
+      const hole = PB.h(`<div class="k hole" aria-hidden="true">${key.innerHTML}</div>`); if (key.matches('.w3')) hole.classList.add('w3'); hole.style.cssText = `left:${key.offsetLeft}px;top:${key.offsetTop}px;width:${key.offsetWidth}px;height:${key.offsetHeight}px`; key.parentNode.append(hole); a.onfinish = () => hole.remove();
     }
     if (base) run(base, [{ transform: 'none', easing: 'cubic-bezier(.2,0,.4,1)' }, { transform: 'translateY(4px)', offset: .22, easing: OUT }, { transform: 'none' }], 460, { delay: delay + 455, easing: 'linear' });
   };

@@ -3,9 +3,10 @@
 (function (PB) {
   const KEYS = { 1: '" "', 2: 'x =', 3: '1+2', 4: 'if', 5: 'while', 6: 'for', 7: '[ ]', 8: 'abc', 9: 'def', 10: '{ }', 11: '( )', 12: '.py', 13: 'enter' };
   PB.keyText = n => KEYS[n] || String(n);
-  // One key of the home keyboard. state: done | on | part | ''
-  PB.key = (n, state, label, href, extra = '') => `<a class="k ${state} ${extra}" href="${href}" aria-label="${PB.esc(label)}">${state ? `<span aria-hidden="true"${PB.keyText(n).length > 4 ? ' class="long"' : ''}>${PB.esc(PB.keyText(n))}</span>` : '<i></i>'}</a>`;
-  PB.bigKey = (n, on) => `<div class="bigkey"><div class="k ${on ? 'on' : 'done'}" aria-hidden="true"><span>${PB.esc(PB.keyText(n))}</span></div></div>`;
+  const legend = n => `<span aria-hidden="true"${n === 1 ? ' class="quo"' : ''}>${PB.esc(PB.keyText(n))}</span>`;
+  // One key of the home keyboard; without a state it is an empty socket with the same legend. state: done | on | part | ''
+  PB.key = (n, state, label, href, extra = '') => `<a class="k ${state} ${extra}" href="${href}" aria-label="${PB.esc(label)}">${legend(n)}</a>`;
+  PB.bigKey = (n, on) => `<div class="bigkey"><div class="k ${on ? 'on' : 'done'}" aria-hidden="true">${legend(n)}</div></div>`;
 
   // Shared gradients and shadows live once in the page, the pictures refer to them
   PB.artDefs = () => `<svg class="defs" width="0" height="0" aria-hidden="true"><defs>
@@ -18,7 +19,7 @@
     <linearGradient id="pbDr" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#B9B3A8"/><stop offset=".34" stop-color="#FCFBF8"/><stop offset=".62" stop-color="#FFFEFC"/><stop offset="1" stop-color="#BDB7AC"/></linearGradient>
     <linearGradient id="pbDa" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#94341A"/><stop offset=".34" stop-color="var(--ac)"/><stop offset=".62" stop-color="var(--ac2)"/><stop offset="1" stop-color="#9A381C"/></linearGradient>
     <linearGradient id="pbK" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--k2)"/><stop offset="1" stop-color="var(--k1)"/></linearGradient>
-    <linearGradient id="pbA" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--ac)"/><stop offset="1" stop-color="var(--ac2)"/></linearGradient>
+    <linearGradient id="pbA" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--on1)"/><stop offset="1" stop-color="var(--on2)"/></linearGradient>
     <radialGradient id="pbO" cx=".38" cy=".28" r=".85"><stop stop-color="#F8A083"/><stop offset=".45" stop-color="var(--ac)"/><stop offset="1" stop-color="var(--acs)"/></radialGradient>
     <radialGradient id="pbW" cx=".38" cy=".26" r=".9"><stop stop-color="#fff"/><stop offset=".6" stop-color="var(--k2)"/><stop offset="1" stop-color="var(--ks)"/></radialGradient>
     <filter id="pbD" x="-40%" y="-40%" width="180%" height="200%"><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#463A2C" flood-opacity=".4"/><feDropShadow dx="0" dy="22" stdDeviation="15" flood-color="#463A2C" flood-opacity=".46"/></filter>
@@ -37,7 +38,7 @@
   const face = on => on ? ['A', 'As'] : ['K', 'Ks'];
   const cap = (x, y, w, s, on, h = w, size = w * .28) => { const r = Math.min(w, h) * .27, [f, d] = face(on);
     return `<g filter="url(${G}S)"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="url(${G}${d})"/><rect x="${x + 5}" y="${y + 1.5}" width="${w - 10}" height="${h - 13}" rx="${r - 3}" fill="url(${G}${f})"/><rect x="${x + 5.6}" y="${y + 2.1}" width="${w - 11.2}" height="${h - 14.2}" rx="${r - 3.6}" fill="none" stroke="#fff" stroke-opacity="${on ? .38 : .9}" stroke-width="1.2"/></g>${word(x + w / 2, y + (h - 10) / 2 + size * .36, s, size, on ? '#fff' : 'var(--kt)')}`; };
-  const ball = (x, y, r, on = true) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(${G}${on ? 'O' : 'W'})" filter="url(${G}S)"/><ellipse cx="${x - r * .28}" cy="${y - r * .48}" rx="${r * .34}" ry="${r * .2}" fill="#fff" fill-opacity="${on ? .6 : .95}" transform="rotate(-24 ${x - r * .28} ${y - r * .48})"/>`;
+  const ball = (x, y, r, on = true, hi = .48) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(${G}${on ? 'O' : 'W'})" filter="url(${G}S)"/><ellipse cx="${x - r * .28}" cy="${y - r * hi}" rx="${r * .34 * .48 / hi}" ry="${r * .2 * .48 / hi}" fill="#fff" fill-opacity="${on ? .6 : .95}" transform="rotate(-24 ${x - r * .28} ${y - r * hi})"/>`;
   const line = (d, w) => `<path d="${d}" fill="none" stroke="${WELL}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" filter="url(${G}I)"/>`;
   const glow = d => `<path d="${d}" fill="none" stroke="var(--ac)" stroke-width="7" stroke-linecap="round"/>`;
   const cursor = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5" fill="var(--ac)"/>`;
@@ -75,7 +76,7 @@
     // the ball comes to the fork and goes one way
     4: () => [body() + line('M173 223v-32c0-42-62-34-62-76v-19M173 191c0-42 62-34 62-76v-19', 36) + small(92, 176, 'True') + small(256, 176, 'False'), { s: ball(111, 98, 16), ...roll([[173, 222], [173, 191], ...curve([173, 191], [173, 149], [111, 157], [111, 115]), [111, 98]], 0, 900) }],
     // round and round until the condition says stop
-    5: () => [body() + line('M116 104h114a54 54 0 0 1 0 108H116a54 54 0 0 1 0-108z', 28) + glow('M116 104h114a54 54 0 0 1 49 31') + `<g filter="url(${G}S)"><rect x="98" y="128" width="150" height="60" rx="30" fill="url(${G}K)"/></g>` + word(173, 164, 'while', 21), { s: ball(282, 145, 16), ...roll([...arc(230, 158, 54, -14, 90, 12), [116, 212], ...arc(116, 158, 54, 90, 270, 18), [230, 104], ...arc(230, 158, 54, -90, -14, 10)], 0, 1300) }],
+    5: () => [body() + line('M138 98h70a60 60 0 0 1 0 120h-70a60 60 0 0 1 0-120z', 36) + glow('M138 98h70a60 60 0 0 1 54.4 34.6') + `<g filter="url(${G}S)"><rect x="110" y="130" width="126" height="56" rx="28" fill="url(${G}K)"/></g>` + word(173, 164.5, 'while', 21), { s: ball(266.2, 143.5, 15), ...roll([...arc(208, 158, 60, -14, 90, 12), [138, 218], ...arc(138, 158, 60, 90, 270, 18), [208, 98], ...arc(208, 158, 60, -90, -14, 10)], 0, 1300) }],
     // three clicks of the dial: 1, 2, 3
     6: () => [body() + `<circle cx="173" cy="146" r="75" fill="${WELL}" filter="url(${G}I)"/>` + `<g filter="url(${G}S)"><circle cx="173" cy="150" r="53" fill="url(${G}Ks)"/><circle cx="173" cy="144" r="52" fill="url(${G}K)"/><circle cx="173" cy="144" r="51.3" fill="none" stroke="#fff" stroke-width="1.4"/></g>` + small(173, 247, 'range'),
       ...['M173 80A66 66 0 0 1 215.4 95.4', 'M215.4 95.4A66 66 0 0 1 238 134.5', 'M238 134.5A66 66 0 0 1 230.2 179'].map((d, i) => ({ s: glow(d), ...show([60, 470, 880][i], 180) })),
@@ -86,9 +87,9 @@
     // a word is a row of letters
     8: () => [body() + well(60, 108, 226, 100, 19), ...[...'слово'].map((s, i) => ({ s: cap(67 + i * 42.8, 116, 41, s, i === 0, 84, 22), ...push([0, 80, 150, 210, 260][i]) }))],
     // 4 goes in, 8 comes out
-    9: () => [`<g fill="none">${pipe('M-300 158H60M286 158h400')}</g>`, { s: ball(20, 154, 17, false) + word(20, 160, '4', 16), at: 0, ms: 560, ease: GLIDE, k: [{ transform: px(-90, 0) }, { transform: 'none' }] }, { s: ball(326, 154, 17) + word(326, 160, '8', 16, '#fff'), at: 520, ms: 620, ease: GLIDE, k: [{ transform: px(-78, 0) }, { transform: 'none' }] }, body() + screen(60, 76, 226, 112) + word(173, 141, 'x * 2', 26, 'var(--st)') + small(173, 226, 'double')],
+    9: () => [`<g fill="none">${pipe('M-300 158H60M286 158h400')}</g>`, { s: ball(20, 154, 17, false, .74) + word(20, 160, '4', 16), at: 0, ms: 560, ease: GLIDE, k: [{ transform: px(-90, 0) }, { transform: 'none' }] }, { s: ball(326, 154, 17, true, .74) + word(326, 160, '8', 16, '#fff'), at: 520, ms: 620, ease: GLIDE, k: [{ transform: px(-78, 0) }, { transform: 'none' }] }, body() + screen(60, 76, 226, 112) + word(173, 141, 'x * 2', 26, 'var(--st)') + small(173, 226, 'double')],
     // every name gets its value
-    10: () => { const rows = [['Аня', '5', true], ['Олег', '4'], ['Юля', '5']]; return [body() + rows.map(([a], i) => well(60, 76 + i * 57, 226, 50, 17) + word(80, 107 + i * 57, a, 18, 'var(--kt)', 'start')).join(''), ...rows.map(([, b, on], i) => ({ s: cap(229, 79 + i * 57, 52, b, on, 44, 18), ...from(-56, 0, [0, 110, 200][i]) }))]; },
+    10: () => { const rows = [['Аня', '5', true], ['Олег', '4'], ['Юля', '5']]; return [body() + rows.map(([a], i) => well(60, 76 + i * 57, 226, 50, 17) + word(80, 102.5 + i * 57, a, 18, 'var(--kt)', 'start')).join(''), ...rows.map(([, b, on], i) => ({ s: cap(229, 79 + i * 57, 52, b, on, 44, 18), ...from(-56, 0, [0, 110, 200][i]) }))]; },
     11: () => [body() + well(60, 92, 134, 94, 24) + cap(68, 100, 57, '4', false, 78, 20) + cap(129, 100, 57, '7', false, 78, 20) + `<circle cx="244" cy="139" r="42" fill="${WELL}" filter="url(${G}I)"/>` + small(127, 220, '( )') + small(244, 220, '{ }'), ...[[230, 125, false, 0], [240, 156, false, 90], [261, 132, true, 190]].map(([x, y, on, at]) => ({ s: ball(x, y, 14, on), ...drop(70, at) }))],
     // the file you need comes up from the drawer
     12: () => [body() + well(60, 138, 226, 44, 20) + card(70, 90, 'math') + card(214, 90, 'json'), { s: card(142, 70, '.csv', true), at: 0, ms: 700, ease: GLIDE, k: [{ transform: px(0, 64) }, { transform: 'none' }] }, `<g filter="url(${G}S)"><path d="M60 166h226v18a22 22 0 0 1-22 22H82a22 22 0 0 1-22-22z" fill="url(${G}B)"/></g><path d="M61 167h224" stroke="#fff" stroke-width="2"/>` + small(173, 232, 'import')],
@@ -96,7 +97,7 @@
   };
   const layers = n => (ART[n] || ART[1])();
   const svg = (s, cls = '', st = '') => `<svg class="${cls}" viewBox="0 0 ${W} ${H}"${st ? ` style="${st}"` : ''}>${s}</svg>`;
-  PB.unitArt = n => `<div class="stage" aria-hidden="true"><div class="pic">${layers(n).map(l => typeof l === 'string' ? svg(l) : l.clip ? `<div class="cut" style="clip-path:inset(${[l.clip[1] / H, 1 - (l.clip[0] + l.clip[2]) / W, 1 - (l.clip[1] + l.clip[3]) / H, l.clip[0] / W].map(x => (x * 100).toFixed(2) + '%').join(' ')} round 5% / 5%)">${svg(l.s, 'mv')}</div>` : svg(l.s, 'mv', (l.origin ? `transform-origin:${l.origin};` : '') + (l.gone ? 'opacity:0' : ''))).join('')}</div></div>`;
+  PB.unitArt = n => `<button class="stage" type="button" aria-label="Показать картинку ещё раз"><span class="pic" aria-hidden="true">${layers(n).map(l => typeof l === 'string' ? svg(l) : l.clip ? `<span class="cut" style="clip-path:inset(${[l.clip[1] / H, 1 - (l.clip[0] + l.clip[2]) / W, 1 - (l.clip[1] + l.clip[3]) / H, l.clip[0] / W].map(x => (x * 100).toFixed(2) + '%').join(' ')} round 5% / 5%)">${svg(l.s, 'mv')}</span>` : svg(l.s, 'mv', (l.origin ? `transform-origin:${l.origin};` : '') + (l.gone ? 'opacity:0' : ''))).join('')}</span><span class="again" aria-hidden="true">${PB.icon('review')}</span></button>`;
   // play the picture: once after the screen has opened, then on every tap
   PB.playArt = (stage, n, delay = 0) => {
     const moving = layers(n).filter(l => typeof l !== 'string'), els = [...stage.querySelectorAll('.mv')];

@@ -1,7 +1,7 @@
 /* Pebble service worker. The app opens at once from the copy on the device and never waits for the network.
    A new version is downloaded whole in the background and is used from the next opening (js/ui.js shows it sooner if nobody is in the middle of something).
    V is a fingerprint of the files below: node tests/stamp.mjs writes it. If it does not change, devices keep the old version. */
-const V = 'pebble-3d8d1b4e4b';
+const V = 'pebble-16d00c8117';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'js/ui.js', 'js/motion.js', 'js/art.js', 'js/state.js', 'js/sync.js', 'js/py.js', 'js/py-worker.js', 'js/errors.js', 'js/check.js', 'js/editor.js', 'js/steps.js', 'js/views.js', 'data/lessons.js', 'data/more.js',
   'fonts/rubik-latin.woff2', 'fonts/rubik-cyrillic.woff2',

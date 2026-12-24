@@ -40,7 +40,7 @@
     sl.appendChild(PB.codeView(step.view || step.code));
     if (step.note) sl.appendChild(h(`<p class="given">${PB.txt(step.note)}</p>`));
     if (step.input) sl.appendChild(given([step]));
-    const ch = h('<div class="choices"></div>'); sr.appendChild(ch);
+    const ch = h('<div class="choices"></div>'); sr.appendChild(ch); host.classList.add('low');
     // shuffle options once, remember which is right
     const opts = step.options.map((o, i) => ({ o, ok: i === (step.answer || 0) })).sort(() => Math.random() - .5); let done = false;
     ctx.btn('Дальше', null, true, true); ctx.nobtn(); // the answers are the buttons here
@@ -51,7 +51,7 @@
         const all = [...ch.children], good = all.find((c, k) => opts[k].ok);
         ch.classList.add('locked'); all.forEach(c => { c.disabled = true; }); good.classList.add('right'); if (!ok) { b.classList.add('wrong'); M.shake(b); }
         all.forEach(c => { if (c === good || c === b) { c.insertAdjacentHTML('beforeend', mark(c === good)); M.pop(c.lastChild, c === b ? 0 : 160); } });
-        ctx.say(verdict(ok, ok ? 'Верно' : 'Не совсем', step.why || ''), () => ctx.complete(ok), () => ok ? [b] : [b, good]);
+        ctx.say(verdict(ok, ok ? 'Верно' : 'Не совсем', step.why || ''), () => ctx.complete(ok), () => [sl.querySelector('.code'), ...(ok ? [b] : [b, good])]);
       });
     });
   };
@@ -63,7 +63,8 @@
     const target = h('<div class="pz-zone target" data-zone="1" role="group" aria-label="Твоя программа"><i class="tray"></i><p class="pz-ph" data-fly="1">Нажимай на строки ниже по порядку</p></div>'), pool = h('<div class="pz-zone" data-zone="1" role="group" aria-label="Строки"></div>');
     const bar = h('<div class="pz-bar"><span class="label">Строки</span><button class="link" type="button">Сбросить</button></div>'), reset = bar.querySelector('button'), tray = target.querySelector('.tray'), ph = target.querySelector('.pz-ph');
     sr.append(target, bar, pool);
-    const all = step.lines.concat(step.extra || []).map((l, i) => ({ l, i })).sort(() => Math.random() - .5);
+    const all = step.lines.concat(step.extra || []).map((l, i) => ({ l, i }));
+    do all.sort(() => Math.random() - .5); while (new Set(step.lines).size > 1 && step.lines.every((l, i) => all[i].l === l)); // never the ready answer
     const lines = () => [...target.querySelectorAll('.pz-line')]; let first = true, fails = 0, done = false;
     const clearMarks = () => { notes(host).forEach(x => x.remove()); target.querySelectorAll('.pz-bad').forEach(b => b.classList.remove('pz-bad')); };
     // the tray grows and shrinks together with the lines in it, from the height it is seen at now
@@ -106,8 +107,10 @@
         }, () => [target])); return;
       }
       first = false; fails++; let el;
-      const why = extra ? 'В программе есть лишняя строка. Не все строки нужны.' : got.length < step.lines.length ? 'Использованы не все нужные строки.' : fails >= 2 ? 'Обведена первая строка не на своём месте. Нажми на неё, и её место освободится.' : 'Подумай, что должно случиться раньше. Нажми на строку, чтобы вернуть её вниз.';
-      ctx.flow(() => { clearMarks(); if (fails >= 2) { const bad = got.find((b, i) => b.textContent !== step.lines[i]); if (bad) bad.classList.add('pz-bad'); } el = note('no', 'Не тот порядок', why); target.after(el); upd(); }, () => [target, el]);
+      const bad = fails >= 2 && got.find((b, i) => b.textContent !== step.lines[i]), hint = bad ? ' Начни с обведённой строки.' : '';
+      const [title, why] = extra ? ['Есть лишняя строка', 'Не все строки нужны. Нажми на лишнюю, и она вернётся вниз.' + hint] : got.length < step.lines.length ? ['Не хватает строк', 'Среди строк внизу есть нужные.' + hint]
+        : ['Не тот порядок', bad ? 'Обведена первая строка не на своём месте. Нажми на неё, и её место освободится.' : 'Подумай, что должно случиться раньше. Нажми на строку, чтобы вернуть её вниз.'];
+      ctx.flow(() => { clearMarks(); if (bad) bad.classList.add('pz-bad'); el = note('no', title, why); target.after(el); upd(); }, () => [target, bad, el]);
     }
     upd();
   };
@@ -118,10 +121,11 @@
     if (step.text) text(sl, step.text);
     const inp = given(step.tests); if (inp) sl.appendChild(inp);
     const ed = PB.editor(sr, { code: isFix ? step.code : (step.starter || ''), label: 'Твой код', flow: ctx.flow, onRun: () => run(), onChange: () => { if (sb) sb.disabled = false; } });
-    const rb = runBtn(), out = PB.outPanel(); sr.append(out, h('<p class="kbd-hint">Ctrl + Enter запускает программу</p>')); ctx.side(rb);
+    const rb = runBtn(), out = PB.outPanel(); const kh = h('<p class="kbd-hint">Ctrl + Enter запускает программу</p>'); sr.append(out, kh); ctx.side(rb);
     let fails = 0, first = true, sb = null;
     const sampleIn = (step.tests[0] && step.tests[0].input) || [], clear = () => { sr.querySelectorAll(':scope > .fb').forEach(x => x.remove()); };
-    const run = () => PB.busy(rb, async () => { ed.done(); ctx.flow(() => { clear(); out.loading(); }, () => [out]); const r = await PB.py.run(ed.get(), sampleIn, { echo: true, files: step.files || {} }); ed.mark(r.err && r.err.line); ctx.flow(() => out.show(r), () => [out]); });
+    const task = () => sl.querySelectorAll('.q, .task'), seen = (...x) => [...task(), ed.bad(), ...x]; // what should be in sight together: the task, the line with the mistake, what is said about it
+    const run = () => PB.busy(rb, async () => { ctx.flow(() => { ed.done(); kh.remove(); clear(); out.loading(); }, () => [out]); const r = await PB.py.run(ed.get(), sampleIn, { echo: true, files: step.files || {} }); ed.mark(r.err && r.err.line); ctx.flow(() => out.show(r), () => seen(out)); });
     rb.addEventListener('click', run);
     // first press: the idea; second press: the code
     const hints = [].concat(step.hint || []), hb = h(`<button class="btn small" type="button">${PB.icon('bulb')}<span>Подсказка</span></button>`); let hn = 0, tip = null;
@@ -131,11 +135,11 @@
       ctx.flow(() => { if (tip) tip.remove(); tip = note('tip', 'Подсказка', hints[i]); hb.before(tip); if (hn >= hints.length) hb.remove(); else hb.querySelector('span').textContent = 'Ещё подсказка'; }, () => [tip]);
     });
     async function check() {
-      ed.done(); ctx.btn(loading() || 'Проверяю…', null, true, 'wait');
+      ctx.flow(() => ed.done()); ctx.btn(loading() || 'Проверяю…', null, true, 'wait');
       const r = await PB.checkTests(ed.get(), step);
       if (r.pass) {
         ed.ta.readOnly = true; ed.mark();
-        ctx.say(verdict(true, 'Работает!', step.why || 'Все проверки пройдены.'), () => { clear(); out.hidden = true; [tip, hb, sb].forEach(x => x && x.remove()); sb = false; ctx.complete(first); }, () => [ed.el]); return;
+        ctx.say(verdict(true, 'Работает!', step.why || 'Все проверки пройдены.'), () => { clear(); out.hidden = true; [tip, hb, sb, kh].forEach(x => x && x.remove()); sb = false; ctx.complete(first); }, () => [ed.el]); return;
       }
       first = false; fails++;
       const f = r.failed, box = f.err ? PB.errCard(f.err) : note('no', f.note && !f.call ? 'Почти готово' : f.call ? 'Функция работает не так' : 'Вывод не тот', f.note || '');
@@ -145,7 +149,7 @@
         clear(); out.hidden = true; out.before(box);
         if (fails >= 2 && step.solution && sb === null) { sb = h('<button class="link" type="button">Показать решение</button>'); sb.addEventListener('click', () => { ctx.flow(() => { ed.set(step.solution); ed.mark(); clear(); sb.remove(); sb = false; }, () => [ed.el]); }); }
         if (sb) box.appendChild(sb);
-      }, () => [box]);
+      }, () => seen(box));
       ctx.btn('Проверить', check, true);
     }
     ctx.btn('Проверить', check, true);

@@ -9,7 +9,7 @@
   const row = (href, text, note = '', cls = '', pre = '') => `<li class="${cls}"><a href="${href}">${pre}<span>${text}</span>${note ? `<em>${note}</em>` : ''}${chev}</a></li>`;
   // a unit in a list: its key looks the same as on the home keyboard
   const stateOf = (u, next) => { const { ls, d } = inUnit(u); return next && next.unit === u.n ? 'on' : d === ls.length ? 'done' : d ? 'part' : ''; };
-  const unitRows = next => `<ul class="rows keysrows">${PB.UNITS.map(u => { const { ls, d } = inUnit(u), st = stateOf(u, next); return row('#unit/' + u.n, esc(u.title), st === 'on' ? '<b>сейчас</b>' : st === 'part' ? `${d} из ${ls.length}` : '', st, `<i class="mk ${st}" aria-hidden="true">${esc(PB.keyText(u.n))}</i>`); }).join('')}</ul>`;
+  const unitRows = next => `<ul class="rows keysrows">${PB.UNITS.map(u => { const { ls, d } = inUnit(u), st = stateOf(u, next); return row('#unit/' + u.n, esc(u.title), st === 'on' ? '<b>сейчас</b>' : st === 'part' ? `${d} из ${ls.length}` : '', st, `<i class="mk ${st}${u.n === 1 ? ' quo' : ''}" aria-hidden="true">${esc(PB.keyText(u.n))}</i>`); }).join('')}</ul>`;
   const NEWKEY = 'pebble.newkey'; // the unit just finished: its key drops into place on the next visit home
 
   // The place in an unfinished lesson: kept on this device by step key, so new steps in a lesson don't shift it
@@ -22,13 +22,13 @@
   const mainBtn = (href, text) => `<div class="dockrow"><a class="btn primary wide" href="${href}">${text}</a></div>`;
   const setDock = (ui, html) => { ui.dock.innerHTML = html; ui.dock.hidden = false; };
 
-  // A question over the screen: a sheet from below with two answers
-  PB.ask = (ui, { text, stay, leave }, go) => {
-    const was = document.activeElement, el = h(`<div class="ask"><i class="veil"></i><div class="asksheet" role="alertdialog" aria-modal="true" aria-label="${esc(text)}"><p>${esc(text)}</p><div class="dockrow two"><button class="btn" type="button">${leave}</button><button class="btn primary" type="button">${stay}</button></div></div></div>`);
-    const [no, yes] = el.querySelectorAll('button'), sheet = el.querySelector('.asksheet'), veil = el.querySelector('.veil'), under = [...ui.el.children];
-    const close = () => { el.classList.add('ghost'); under.forEach(x => { x.inert = false; }); PB.motion.run(veil, [{ opacity: 1 }, { opacity: 0 }], 240, { fill: 'forwards' }); const a = PB.motion.run(sheet, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(100%)', opacity: PB.motion.calm() ? 0 : 1 }], 260, { fill: 'forwards' }); if (a) a.onfinish = () => el.remove(); else el.remove(); if (was && was.isConnected) was.focus({ preventScroll: true }); };
+  // A question over the screen with two answers: a sheet from below on a phone, a window in the middle on a computer. bad = the answer that can't be taken back
+  PB.ask = (ui, { text, stay, leave, bad }, go) => {
+    const was = document.activeElement, el = h(`<div class="ask"><i class="veil"></i><div class="asksheet" role="alertdialog" aria-modal="true" aria-label="${esc(text)}"><p>${esc(text)}</p><div class="dockrow two"><button class="btn${bad ? ' bad' : ''}" type="button">${leave}</button><button class="btn primary" type="button">${stay}</button></div></div></div>`);
+    const [no, yes] = el.querySelectorAll('button'), sheet = el.querySelector('.asksheet'), veil = el.querySelector('.veil'), under = [...ui.el.children], away = PB.motion.big() ? { transform: 'translateY(12px)', opacity: 0 } : { transform: 'translateY(100%)', opacity: PB.motion.calm() ? 0 : 1 };
+    const close = () => { el.classList.add('ghost'); under.forEach(x => { x.inert = false; }); PB.motion.run(veil, [{ opacity: 1 }, { opacity: 0 }], 240, { fill: 'forwards' }); const a = PB.motion.run(sheet, [{ transform: 'none', opacity: 1 }, away], 260, { fill: 'forwards' }); if (a) a.onfinish = () => el.remove(); else el.remove(); if (was && was.isConnected) was.focus({ preventScroll: true }); };
     under.forEach(x => { x.inert = true; }); ui.el.appendChild(el);
-    PB.motion.run(veil, [{ opacity: 0 }, { opacity: 1 }], 300); PB.motion.run(sheet, [{ transform: 'translateY(100%)', opacity: PB.motion.calm() ? 0 : 1 }, { transform: 'none', opacity: 1 }], 440);
+    PB.motion.run(veil, [{ opacity: 0 }, { opacity: 1 }], 300); PB.motion.run(sheet, [away, { transform: 'none', opacity: 1 }], PB.motion.big() ? 260 : 440);
     yes.addEventListener('click', close); veil.addEventListener('click', close); no.addEventListener('click', go);
     el.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); } }); yes.focus({ preventScroll: true });
   };
@@ -39,8 +39,8 @@
     const saved = saveAs && posOf(saveAs) ? readPos()[saveAs.id] : null;
     if (saved) { k = posOf(saveAs); for (let j = 0; j < k; j++) results.push({ it: items[j], ok: !(saved.miss || []).includes(stepKey(items[j])) }); }
     main.className = 'pager'; const start = k;
-    ui.bar(`<button class="round" type="button" aria-label="Закрыть">${PB.icon('close')}</button><div class="track seg" role="progressbar" aria-label="Прогресс" aria-valuemin="0" aria-valuemax="${items.length}">${items.map((x, i) => `<span><i style="transform:scaleX(${i < k ? 1 : 0})"></i></span>`).join('')}</div>`);
-    const pb = ui.el.querySelector('.track'), segs = pb.querySelectorAll('i');
+    ui.bar(`<button class="round" type="button" aria-label="Закрыть">${PB.icon('close')}</button><i class="mk on" aria-hidden="true"></i><div class="track" role="progressbar" aria-label="Прогресс" aria-valuemin="0" aria-valuemax="${items.length}">${items.map((x, i) => `<span><i style="transform:scaleX(${i < k ? 1 : 0})"></i></span>`).join('')}</div>`);
+    const pb = ui.el.querySelector('.track'), segs = pb.querySelectorAll('i'), key = ui.el.querySelector('.bar .mk');
     dock.innerHTML = '<i class="sheet"></i><div class="say"></div><div class="dockrow"><div class="side"></div><div class="actions"><button class="btn primary wide" type="button"><span></span></button></div></div>';
     const say = dock.querySelector('.say'), side = dock.querySelector('.side'), row = dock.querySelector('.dockrow'), act = dock.querySelector('.actions'), btn = act.querySelector('button'), lab = btn.querySelector('span'); let handler = null, late = 0, held = false;
     const beside = (...el) => { side.replaceChildren(...el); row.classList.toggle('two', el.length > 0); }; // the second button, next to the main one
@@ -57,21 +57,21 @@
     document.addEventListener('keydown', onKey);
     if (window.ResizeObserver) new ResizeObserver(() => pane && ui.fit(pane)).observe(dock);
 
-    // the dock as it was slides away, the new one is already under it
+    // the dock as it was slides away, the new one is already under it; side by side it stays in its column and leaves together with the page
     const leaveDock = () => {
-      if (dock.hidden) return; const g = dock.cloneNode(true); g.classList.add('ghost'); g.inert = true; g.querySelectorAll('.actions, .fb').forEach(x => { x.classList.remove('actions'); x.classList.replace('fb', 'was'); }); dock.after(g);
+      if (dock.hidden) return; const inside = dock.matches('.seat'); if (!inside && !dock.matches('.open')) return; const g = dock.cloneNode(true); g.classList.add('ghost'); g.inert = true; g.querySelectorAll('.actions, .fb').forEach(x => { x.classList.remove('actions'); x.classList.replace('fb', 'was'); }); dock.after(g); if (inside) return;
       const a = M.run(g, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(108%)', opacity: M.calm() ? 0 : 1 }], 320, { fill: 'forwards' }); if (a) a.onfinish = () => g.remove(); else g.remove();
     };
-    const newPane = () => { const old = pane; pane = h('<div class="scroll pane" tabindex="-1"></div>'); const p = pane; p.addEventListener('scroll', () => ui.el.classList.toggle('scrolled', p.scrollTop > 2), { passive: true }); main.prepend(p); return old; };
-    const turn = old => { ui.fit(pane); ui.el.classList.remove('scrolled'); if (old) { M.pane(pane, old); pane.focus({ preventScroll: true }); } };
+    const newPane = () => { const old = pane; pane = h('<div class="scroll pane" tabindex="-1"></div>'); const p = pane; main.prepend(p); return old; };
+    const turn = old => { ui.fit(pane); ui.watch(pane); if (old) { M.pane(pane, old); pane.focus({ preventScroll: true }); } };
 
     function show() {
-      pb.setAttribute('aria-valuenow', k); if (k) segs[k - 1].style.transform = 'none';
+      pb.setAttribute('aria-valuenow', k); if (k) segs[k - 1].style.transform = 'none'; segs.forEach((s, i) => s.parentNode.classList.toggle('now', i === k));
       if (k >= items.length) return onDone(results, end);
-      const old = newPane(), it = items[k], card = h('<section class="step card"></section>');
-      if (dock.classList.contains('open')) leaveDock(); const was = dock.hidden ? '' : side.textContent + lab.textContent;
+      const old = newPane(), it = items[k], card = h('<section class="step"></section>'); key.textContent = PB.keyText(it.lesson.unit); key.classList.toggle('quo', it.lesson.unit === 1);
+      if (old) leaveDock(); const was = dock.hidden ? '' : side.textContent + lab.textContent;
       dock.classList.remove('open'); say.textContent = ''; beside(); dock.hidden = false; btn.classList.remove('wait');
-      if (title) pane.appendChild(h(`<h1 class="vh">${esc(title)}</h1>`));
+      if (title) pane.appendChild(h(`<h1 class="${!saveAs && !k ? 'resume' : 'vh'}">${esc(title)}</h1>`)); // a lesson has its name on the way in, a review says it on the first task
       if (saved && k === start) {
         const n = h('<p class="resume">Продолжаем с места, где ты остановился. <button class="link" type="button">Начать сначала</button></p>');
         n.querySelector('button').addEventListener('click', () => { setPos(saveAs.id); PB.render(); }); pane.appendChild(n);
@@ -92,9 +92,10 @@
         // the verdict rises from below behind the main button, the page moves up with it
         say: (el, change, to) => ctx.flow(() => {
           const h0 = dock.hidden, here = card.contains(document.activeElement); dock.hidden = false; say.replaceChildren(el); dock.classList.add('open'); if (change) change(); if (here) PB.refocus(btn);
+          if (dock.matches('.seat')) { if (!h0) M.enter(say, 60); const mk = el.querySelector('.mark'); if (mk) M.pop(mk, 170); return; }
           const y = dock.offsetHeight, up = [{ transform: `translateY(${y}px)`, opacity: M.calm() ? 0 : 1 }, { transform: 'none', opacity: 1 }];
           M.run(dock.querySelector('.sheet'), up, 440); M.run(say, up, 440); if (h0) M.run(row, up, 440); const mk = el.querySelector('.mark'); if (mk) M.pop(mk, 170);
-        }, to),
+        }, () => [...to(), ...(dock.matches('.seat') ? [dock] : [])]),
         complete: (ok, o = {}) => {
           results.push({ it, ok }); onStep && onStep(it, ok);
           const keep = () => { if (saveAs) setPos(saveAs.id, k + 1 >= items.length ? null : { last: stepKey(it), miss: results.filter(r => !r.ok).map(r => stepKey(r.it)) }); };
@@ -102,31 +103,33 @@
           if (!o.quiet) beside(); ctx.btn(k + 1 >= items.length ? 'Готово' : 'Дальше', () => { keep(); k++; show(); }, !o.quiet);
         },
       };
-      PB.steps[it.step.t](card, it.step, ctx);
+      PB.steps[it.step.t](card, it.step, ctx); ui.place(card.querySelector('.sr'));
       if (old && !dock.hidden && was !== side.textContent + lab.textContent) M.run(row, [{ opacity: 0 }, { opacity: 1 }], 260, { easing: 'linear' });
       turn(old);
     }
     function end(page, html) {
-      const old = newPane(); if (dock.classList.contains('open')) leaveDock();
-      dock.classList.remove('open'); setDock(ui, html); page.classList.add('empty'); pane.appendChild(page); turn(old); return pane;
+      const old = newPane(); if (old) leaveDock();
+      dock.classList.remove('open'); setDock(ui, html); page.classList.add('empty'); pane.appendChild(page); ui.place(page); turn(old); return pane;
     }
     show();
   }
 
+  const lessonRows = (ls, now) => ls.map(l => { const done = PB.S.done[l.id], on = !done && l === now; return row('#lesson/' + l.id, esc(l.title), '', done ? 'done' : on ? 'now' : '', `<span class="dot">${done ? PB.icon('check') + '<span class="vh">Пройден: </span>' : ''}</span>`); }).join('');
+
   V.home = { title: '', render(main, arg, ui) {
-    const next = PB.nextLesson(), doneN = Object.keys(PB.S.done).length, total = PB.LESSONS.length, last = PB.UNITS.length;
+    const next = PB.nextLesson(), doneN = Object.keys(PB.S.done).length, total = PB.LESSONS.length, last = PB.UNITS.length, mine = next ? PB.LESSONS.filter(l => l.unit === next.unit) : [];
     const due = PB.dueKeys().length, at = next ? posOf(next) : 0, u = next && unitOf(next);
     let fresh = 0; try { fresh = +sessionStorage.getItem(NEWKEY); sessionStorage.removeItem(NEWKEY); } catch (e) {}
     const info = !next ? 'можно повторять и писать своё' : at ? `шаг ${at + 1} из ${next.steps.length}` : `${PB.plural(next.steps.length, 'шаг', 'шага', 'шагов')}, ${PB.plural(next.minutes || 10, 'минута', 'минуты', 'минут')}`;
     const keys = PB.UNITS.map(x => { const { ls, d } = inUnit(x), st = stateOf(x, next); return PB.key(x.n, st, `Блок ${x.n}. ${x.title}: ${st === 'on' ? 'сейчас, ' : ''}${d} из ${ls.length}`, '#unit/' + x.n, (x.n === last ? 'w3' : '') + (fresh === x.n ? ' land' : '')); }).join('');
     ui.bar(`<span class="brand">Pebble</span><span class="sp"></span><a class="round" href="#menu" aria-label="Настройки">${PB.icon('knobs')}</a>`);
-    main.appendChild(h(`<div class="home"><div class="dev"><div class="scr"><small>${next ? `Блок ${u.n}. ${esc(u.title)}` : 'Весь курс'}</small><h1>${next ? esc(next.title) : `Все ${total}&nbsp;уроков пройдены`}</h1><div class="c">${info}</div><div class="track" role="progressbar" aria-label="Весь курс" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneN}"><i style="transform:scaleX(${doneN / total})"></i></div></div><nav class="kb" aria-label="Блоки курса">${keys}</nav></div>
+    main.appendChild(h(`<div class="home"><div class="dev"><div class="scr"><small>${next ? `Блок ${u.n}. ${esc(u.title)}` : 'Весь курс'}</small><h1>${next ? esc(next.title) : `Все ${total}&nbsp;уроков пройдены`}</h1><div class="c">${info}</div>${next ? `<div class="track" role="progressbar" aria-label="Уроки блока" aria-valuemin="0" aria-valuemax="${mine.length}" aria-valuenow="${mine.filter(l => PB.S.done[l.id]).length}">${mine.map(l => `<span${l === next ? ' class="now"' : ''}><i style="transform:scaleX(${PB.S.done[l.id] ? 1 : 0})"></i></span>`).join('')}</div>` : ''}</div><nav class="kb" aria-label="Блоки курса">${keys}</nav></div>
       <a class="btn primary wide" href="${next ? '#lesson/' + next.id : '#sandbox'}">${!next ? 'Открыть песочницу' : at ? 'Продолжить урок' : doneN ? 'Начать урок' : 'Начать первый урок'}</a>
-      <div class="side"><ul class="rows">${row('#sandbox', 'Песочница', 'свой код')}${row('#review', 'Повторение', due ? `<b>${PB.plural(due, 'задание', 'задания', 'заданий')}</b>` : 'пока нечего')}${row('#path', 'Весь путь', `${doneN} из ${total}`, 'topath')}</ul><section class="path"><h2 class="h2">Весь путь</h2>${unitRows(next)}</section></div></div>`));
+      <div class="side"><ul class="rows">${row('#sandbox', 'Песочница', 'свой код')}${row('#review', 'Повторение', due ? `<b>${PB.plural(due, 'задание', 'задания', 'заданий')}</b>` : 'пока нечего')}${row('#path', 'Весь путь', `${doneN} из ${total}`, 'topath')}</ul>${next ? `<section class="path"><h2 class="h2">Уроки блока</h2><ul class="rows">${lessonRows(mine, next)}</ul></section>` : ''}</div></div>`));
     const M = PB.motion, land = main.querySelector('.land'), scr = main.querySelector('.scr');
     if (land) M.land(land, main.querySelector('.dev'), 380);
     // the first look at the app: the screen of the device lights up
-    else if (ui.first) { [...scr.children].forEach((x, i) => M.enter(x, 40 + [0, 45, 80, 105][i], 10)); M.run(scr.querySelector('.track i'), [{ transform: 'scaleX(0)' }, { transform: `scaleX(${doneN / total})` }], 900, { delay: 220 }); }
+    else if (ui.first) { [...scr.children].forEach((x, i) => M.enter(x, 40 + [0, 45, 80, 105][i], 10)); }
   } };
 
   V.path = { title: 'Весь путь', render(main, arg, ui) {
@@ -138,11 +141,12 @@
     const u = PB.UNITS.find(x => x.n === +n); if (!u) return PB.go('#home');
     const { ls, d } = inUnit(u), next = PB.nextLesson(), go = (next && next.unit === u.n ? next : ls.find(l => !PB.S.done[l.id])) || ls[0], at = posOf(go);
     ui.back(`Блок ${u.n} из ${PB.UNITS.length}`, u.title);
-    main.appendChild(h(`<div class="unit">${PB.unitArt(u.n)}<div class="side"><h1 class="h1">${esc(u.title)}</h1><ul class="rows">${ls.map(l => { const done = PB.S.done[l.id], now = !done && l === go; return row('#lesson/' + l.id, esc(l.title), '', done ? 'done' : now ? 'now' : '', `<span class="dot">${done ? PB.icon('check') + '<span class="vh">Пройден: </span>' : ''}</span>`); }).join('')}</ul></div></div>`));
+    main.appendChild(h(`<div class="unit">${PB.unitArt(u.n)}<div class="side"><h1 class="h1">${esc(u.title)}</h1><ul class="rows">${lessonRows(ls, go)}</ul></div></div>`));
     setDock(ui, mainBtn('#lesson/' + go.id, d === ls.length ? 'Пройти ещё раз' : at ? 'Продолжить урок' : 'Начать урок'));
-    PB.playArt(main.querySelector('.stage'), u.n, 340);
+    ui.place(main.querySelector('.unit > .side')); PB.playArt(main.querySelector('.stage'), u.n, 340);
   } };
 
+  const againRows = ls => `<h2 class="h3">Стоит повторить</h2><ul class="rows">${ls.map(x => row('#lesson/' + x.id, esc(x.title))).join('')}</ul>`;
   V.lesson = { title: 'Урок', render(main, id, ui) {
     const l = PB.lesson(id); if (!l) return PB.go('#home');
     const u = unitOf(l);
@@ -155,7 +159,7 @@
         const tasks = res.filter(r => r.it.step.t !== 'learn'), right = tasks.filter(r => r.ok).length, nx = PB.nextLesson();
         // after a test: which lessons to look at again
         const again = l.test ? [...new Set(res.filter(r => !r.ok).map(r => r.it.step.from))].map(PB.lesson).filter(Boolean) : [];
-        const recap = !l.test ? '' : again.length ? `<h2 class="h3">Стоит повторить</h2><ul class="rows">${again.map(x => row('#lesson/' + x.id, esc(x.title))).join('')}</ul>` : '<p class="muted">Всё с первого раза, блок усвоен.</p>';
+        const recap = !l.test ? '' : again.length ? againRows(again) : '<p class="muted">Всё с первого раза, блок усвоен.</p>';
         const full = unitDone(u) && !wasDone, left = PB.UNITS.filter(x => !unitDone(x)).length;
         if (full) try { sessionStorage.setItem(NEWKEY, u.n); } catch (e) {}
         const pane = end(h(`<div>${PB.bigKey(u.n, !full)}<h1 class="h1">${full ? 'Новая клавиша' : l.test ? 'Контрольная сдана' : 'Урок пройден'}</h1>${full ? `<p class="muted">Блок «${esc(u.title)}» пройден${l.test ? ', контрольная сдана' : ''}. ${left ? `Осталось ${PB.plural(left, 'клавиша', 'клавиши', 'клавиш')}.` : 'Клавиатура собрана.'}</p>` : ''}<p class="done-n">Верно с первого раза: ${right} из ${tasks.length}</p>${recap}${l.recap ? `<h2 class="h3">Главное</h2><div class="card txt">${l.recap.map(r => `<p>${PB.txt(r)}</p>`).join('')}</div>` : ''}</div>`),
@@ -169,26 +173,30 @@
     // at most two writing tasks at a time: they take longer
     let codes = 0; const keys = PB.dueKeys().filter(k => PB.findStep(k).step.t !== 'write' || codes++ < 2).slice(0, 12);
     if (!keys.length) {
-      const all = Object.keys(PB.S.review).length; ui.bar(`<button class="round" type="button" aria-label="Закрыть">${PB.icon('close')}</button>`); ui.el.querySelector('.bar button').addEventListener('click', () => PB.back());
-      main.appendChild(h(`<div class="empty mid"><h1 class="h1">Пока нечего повторять</h1><p class="muted">${all ? 'Задания вернутся через 1, 3, 7 и 16 дней, чтобы закрепиться в памяти.' : 'Пройди первый урок, и завтра задания из него вернутся сюда.'}</p></div>`));
-      setDock(ui, mainBtn('#home', 'На главную')); return;
+      const soon = Object.keys(PB.S.review).filter(PB.findStep).sort((a, b) => PB.S.review[a].due - PB.S.review[b].due)[0], next = PB.nextLesson(), unit = soon ? PB.findStep(soon).lesson.unit : next ? next.unit : 1;
+      ui.bar(`<button class="round" type="button" aria-label="Закрыть">${PB.icon('close')}</button>`, 'Повторение'); ui.el.classList.add('named'); ui.el.querySelector('.bar button').addEventListener('click', () => PB.back());
+      const page = h(`<div class="empty">${PB.bigKey(unit)}<h1 class="h1">Пока нечего повторять</h1><p class="muted">${soon ? 'Задания вернутся через 1, 3, 7 и 16 дней, чтобы закрепиться в памяти.' : 'Пройди первый урок, и завтра задания из него вернутся сюда.'}</p></div>`); main.appendChild(page);
+      setDock(ui, next ? mainBtn('#lesson/' + next.id, posOf(next) ? 'Продолжить урок' : 'Начать урок') : mainBtn('#home', 'На главную')); ui.place(page); return;
     }
     player(ui, keys.map(PB.reviewItem), {
       title: `Повторение, ${PB.plural(keys.length, 'задание', 'задания', 'заданий')}`, exitQ: 'Закончить повторение? Остальные задания подождут.',
       onStep: (it, ok) => PB.gradeReview(it.key, ok),
-      onDone: (res, end) => { PB.markDay(); PB.save(); const r = res.filter(x => x.ok).length; end(h(`<div class="mid"><h1 class="h1">Готово</h1><p class="muted">Верно ${r} из ${res.length}.${r < res.length ? ' Ошибки вернутся завтра.' : ''}</p></div>`), mainBtn('#home', 'На главную')); },
+      onDone: (res, end) => { PB.markDay(); PB.save(); const r = res.filter(x => x.ok).length, again = [...new Set(res.filter(x => !x.ok).map(x => x.it.lesson))];
+        // the key of the unit most of the tasks came from
+        const n = {}; res.forEach(x => { const u = x.it.lesson.unit; n[u] = (n[u] || 0) + 1; }); const unit = +Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+        const pane = end(h(`<div>${PB.bigKey(unit)}<h1 class="h1">Готово</h1><p class="muted">Верно ${r} из ${res.length}.${r < res.length ? ' Ошибки вернутся завтра.' : ''}</p>${again.length ? againRows(again) : ''}</div>`), mainBtn('#home', 'На главную')); PB.motion.land(pane.querySelector('.bigkey .k'), null, 240); },
     });
   } };
 
   V.sandbox = { title: 'Песочница', render(main, arg, ui) {
-    ui.back('Песочница');
+    ui.back('', 'Песочница'); ui.el.classList.add('named');
     const sb = h('<div class="sb"><h1 class="vh">Песочница</h1><div class="sl"></div><div class="sr"></div></div>'), [left, right] = sb.querySelectorAll('.sl, .sr'); main.appendChild(sb);
     setDock(ui, `<div class="dockrow two"><div class="side"><button class="btn wide" type="button" id="clr">${PB.icon('reset')}<span>Очистить</span></button></div><div class="main"><button class="btn primary wide" type="button" id="run">${PB.icon('play')}<span>Запустить</span></button></div></div>`);
     const runB = ui.dock.querySelector('#run'), clr = ui.dock.querySelector('#clr'), M = PB.motion, flow = (f, to) => M.flow(() => [...sb.querySelectorAll('.sl > *, .sr > *')], f, to);
-    const run = () => PB.busy(runB, async () => { ed.done(); flow(() => { out.loading(); }, () => [out]); const r = await PB.py.run(ed.get(), inp.get().split('\n').filter((x, i, a) => x !== '' || i < a.length - 1), { echo: true }); ed.mark(r.err && r.err.line); flow(() => out.show(r), () => [out]); });
+    const run = () => PB.busy(runB, async () => { flow(() => { ed.done(); out.loading(); }, () => [out]); const r = await PB.py.run(ed.get(), inp.get().split('\n').filter((x, i, a) => x !== '' || i < a.length - 1), { echo: true }); ed.mark(r.err && r.err.line); flow(() => out.show(r), () => [ed.bad(), out]); });
     const ed = PB.editor(left, { code: PB.S.sandbox, label: 'Код', rows: 9, flow, onChange: v => { if (v) undo(null); PB.S.sandbox = v; PB.S.sbT = Date.now(); PB.save(); asks(); }, onRun: run });
     // input() reads from this field; it is here only while the program asks for something
-    const field = h('<div class="field"><label class="label" for="sbin">Что ввести, каждый ответ с новой строки</label></div>'); right.appendChild(field);
+    const field = h('<div class="field"><label class="label" for="sbin">Что ввести, по строке на ответ</label></div>'); right.appendChild(field);
     const inp = PB.editor(field, { code: PB.S.sandboxIn, label: 'Ответы для input()', rows: 2, keys: false, id: 'sbin', onChange: v => { PB.S.sandboxIn = v; PB.S.sbT = Date.now(); PB.save(); } });
     inp.el.classList.add('inbox');
     const asks = () => { const no = !/\binput\s*\(/.test(ed.get().replace(/#.*$/gm, '')); if (field.hidden !== no) flow(() => { field.hidden = no; }); };
@@ -205,28 +213,21 @@
     };
     alt.querySelector('#swap').addEventListener('click', () => { const S = PB.S, o = S.sbAlt; S.sbAlt = { sandbox: S.sandbox, sandboxIn: S.sandboxIn }; S.sandbox = o.sandbox; S.sandboxIn = o.sandboxIn; S.sbT = Date.now(); PB.save(); fill(); out.hidden = true; });
     alt.querySelector('#noalt').addEventListener('click', () => { PB.S.sbAlt = null; PB.S.sbT = Date.now(); PB.save(); fill(); });
-    PB.onpulled = fill; fill();
+    PB.onpulled = fill; fill(); ui.place(left);
   } };
 
   V.menu = { title: 'Настройки', render(main, arg, ui) {
     ui.back('', 'Настройки');
     main.appendChild(h(`<div><h1 class="h1">Настройки</h1><ul class="rows">
-      <li><a href="#sync"><span class="ic">${PB.icon('cloud')}</span><span>Синхронизация</span><em>${PB.sync.on() ? 'вкл.' : 'выкл.'}</em>${chev}</a></li>
+      <li><a href="#sync"><span class="ic">${PB.icon('cloud')}</span><span>Синхронизация</span><em>${!PB.sync.on() ? 'выкл.' : PB.sync.state === 'error' ? 'не работает' : 'вкл.'}</em>${chev}</a></li>
       <li><a href="#about"><span class="ic">${PB.icon('info')}</span><span>Как это работает</span>${chev}</a></li></ul>
       <div class="danger"><button class="link" type="button" id="reset">Начать заново</button><p class="muted">Сотрёт все пройденные уроки и повторения${PB.sync.on() ? ' на всех устройствах' : ''}.</p></div></div>`));
-    let tm;
-    main.querySelector('#reset').addEventListener('click', e => {
-      const b = e.currentTarget;
-      if (b.dataset.armed) {
-        const keep = { sandbox: PB.S.sandbox, sandboxIn: PB.S.sandboxIn, sbT: PB.S.sbT };
-        // the epoch makes the other synced devices start over too; without sync only this device does
-        localStorage.setItem('pebble.v1', JSON.stringify(PB.sync.on() ? { ...keep, epoch: Date.now() } : { ...keep, epoch: PB.S.epoch })); PB.markReset(); localStorage.removeItem(POS);
-        if (PB.sync.on()) { location.reload(); return; }
-        location.hash = '#home'; location.reload(); return;
-      }
-      b.dataset.armed = '1'; b.textContent = 'Удалить весь прогресс? Нажми ещё раз';
-      clearTimeout(tm); tm = setTimeout(() => { delete b.dataset.armed; b.textContent = 'Начать заново'; }, 5000);
-    });
+    main.querySelector('#reset').addEventListener('click', () => PB.ask(ui, { text: `Стереть все уроки и повторения${PB.sync.on() ? ' на всех устройствах' : ''}? Вернуть их не получится.`, stay: 'Оставить', leave: 'Стереть', bad: true }, () => {
+      const keep = { sandbox: PB.S.sandbox, sandboxIn: PB.S.sandboxIn, sbT: PB.S.sbT };
+      // the epoch makes the other synced devices start over too; without sync only this device does
+      localStorage.setItem('pebble.v1', JSON.stringify(PB.sync.on() ? { ...keep, epoch: Date.now() } : { ...keep, epoch: PB.S.epoch })); PB.markReset(); localStorage.removeItem(POS);
+      if (!PB.sync.on()) location.hash = '#home'; location.reload();
+    }));
   } };
 
   V.about = { title: 'Как это работает', render(main, arg, ui) {
@@ -244,10 +245,12 @@
       const box = h('<div><h1 class="h1">Синхронизация</h1></div>'); main.appendChild(box);
       if (Y.on()) {
         const when = Y.last ? new Date(Y.last).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'ещё не было';
-        const st = { busy: 'Синхронизирую…', offline: 'Нет связи с GitHub. Прогресс сохранён здесь и отправится, когда появится интернет.', error: Y.error === 'token' ? 'GitHub не принял ключ: он истёк или удалён. Отключи и подключи новый.' : 'У ключа нет права «gist». Сделай новый ключ по шагам ниже.' }[Y.state] || '';
-        const c = h(`<div class="card stack"><p class="sync-on"><span class="dot-ok"></span><b>Включена.</b> Уроки, повторение и песочница одинаковые на всех твоих устройствах.</p><p class="muted">Последний раз: ${esc(when)}</p>${st ? `<p class="${Y.state === 'error' ? 'fb no' : 'muted'}">${esc(st)}</p>` : ''}<button class="btn primary wide" type="button" id="now">${PB.icon('review')}<span>Синхронизировать</span></button></div>`);
+        const st = { busy: 'Синхронизирую…', offline: 'Нет связи с GitHub. Прогресс сохранён здесь и отправится, когда появится интернет.', error: Y.error === 'token' ? 'GitHub не принял ключ: он истёк или удалён. Прогресс сохранён на этом устройстве.' : 'У ключа нет права «gist». Прогресс сохранён на этом устройстве.' }[Y.state] || '';
+        const broken = Y.state === 'error';
+        const c = h(`<div class="card stack"><p class="sync-on"><span class="dot-ok${broken ? ' off' : ''}"></span><b>${broken ? 'Не работает.</b>' : 'Включена.</b> Уроки, повторение и песочница одинаковые на всех твоих устройствах.'}</p><p class="muted">Последний раз: ${esc(when)}</p>${st ? `<p class="${broken ? 'fb no' : 'muted'}">${esc(st)}</p>` : ''}${broken ? '<button class="btn primary wide" type="button" id="renew"><span>Подключить новый ключ</span></button>' : `<button class="btn primary wide" type="button" id="now">${PB.icon('review')}<span>Синхронизировать</span></button>`}</div>`);
         box.appendChild(c); box.appendChild(h('<div class="danger"><button class="link" type="button" id="off">Отключить</button><p class="muted">Прогресс останется и здесь, и на GitHub.</p></div>'));
-        c.querySelector('#now').addEventListener('click', e => PB.busy(e.currentTarget, () => Y.now()));
+        if (broken) c.querySelector('#renew').addEventListener('click', () => { Y.disconnect(); draw(); main.scrollTop = 0; });
+        else c.querySelector('#now').addEventListener('click', e => PB.busy(e.currentTarget, () => Y.now()));
         box.querySelector('#off').addEventListener('click', () => { Y.disconnect(); draw(); });
         return;
       }
