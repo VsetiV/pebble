@@ -1,126 +1,151 @@
-/* Pebble: step renderers. PB.steps[t](host, step, ctx); ctx.btn(label, fn, primary) sets the main action, ctx.complete(ok) finishes the step */
+/* Pebble: step renderers. PB.steps[t](host, step, ctx). Every step has two parts: .sl is what to read, .sr is what to work with
+   (one under the other on a phone, side by side on a computer). ctx comes from the player in views.js:
+   btn(label, fn, primary, disabled) sets the main button, side(el) puts a second one next to it, complete(ok) finishes the step,
+   say(el, change, show) lets the verdict rise from below, flow(change, show) makes a change with everything gliding to its new place. */
 (function (PB) {
-  const h = PB.h, esc = PB.esc;
-  const kind = { learn: 'Разбираемся', predict: 'Угадай вывод', parsons: 'Собери программу', fix: 'Найди ошибку', write: 'Напиши сам' };
-  // tasks have no input field: say what input() will receive
-  const given = tests => { const i = tests && tests[0] && tests[0].input || []; return i.length ? h(`<p class="muted given" style="margin:10px 0 14px">При запуске введём: ${i.map(x => `<code class="mono">${esc(x)}</code>`).join(', потом ')}</p>`) : null; };
-  const head = (host, step) => host.appendChild(h(`<span class="kind">${kind[step.t]}</span>`));
+  const h = PB.h, esc = PB.esc, M = PB.motion;
+  // drawn without the player (in the tests): everything goes into the step itself
+  const ready = (host, ctx) => ({ side: el => host.append(el), nobtn() {}, emph() {}, flow: f => f(), say: (el, f) => { host.append(el); if (f) f(); }, ...ctx });
+  const parts = host => { const a = h('<div class="sl"></div>'), b = h('<div class="sr"></div>'); host.append(a, b); return [a, b]; };
+  // one heading: what to do. The rest is plain text under it
+  const head = (host, title, task) => { host.appendChild(h(`<h2 class="q">${PB.txt(title)}</h2>`)); if (task) host.appendChild(h(`<p class="task">${PB.txt(task)}</p>`)); };
   const text = (host, arr) => { const d = h('<div class="txt"></div>'); (Array.isArray(arr) ? arr : [arr]).forEach(p => d.appendChild(h(`<p>${PB.txt(p)}</p>`))); host.appendChild(d); return d; };
-  const fb = (host, ok, title, body) => { host.querySelectorAll(':scope > .fb').forEach(x => x.remove()); const el = h(`<div class="fb ${ok ? 'ok' : 'no'}" role="status"><b>${esc(title)}</b>${body ? PB.txt(body) : ''}</div>`); host.appendChild(el); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return el; };
-  const runBtn = (label = 'Запустить') => h(`<button class="btn" type="button">${PB.icon('play')}<span>${label}</span></button>`);
-  PB.loadingNote = () => PB.py.state === 'ready' ? '' : 'Загружаю Python… (первый раз до полуминуты)';
+  // tasks have no input field: say what input() will receive
+  const given = tests => { const i = tests && tests[0] && tests[0].input || []; return i.length ? h(`<p class="given">При запуске введём ${i.map(x => `<code class="mono">${esc(x)}</code>`).join(' ')}</p>`) : null; };
+  const mark = ok => `<span class="mark">${PB.icon(ok ? 'check' : 'close')}</span>`;
+  // the last word of a step: goes into the sheet at the bottom
+  const verdict = (ok, title, body) => h(`<div class="fb ${ok ? 'ok' : 'no'}" role="status">${mark(ok)}<div><b>${esc(title)}</b>${body ? `<p>${PB.txt(body)}</p>` : ''}</div></div>`);
+  // a word on the way: stays in the page, next to the work
+  const note = (cls, title, body) => h(`<div class="fb ${cls}" role="status"><b>${esc(title)}</b>${body ? `<p>${PB.txt(body)}</p>` : ''}</div>`);
+  const notes = host => host.querySelectorAll('.sl > .fb, .sr > .fb');
+  const runBtn = () => h(`<button class="btn wide" type="button">${PB.icon('play')}<span>Запустить</span></button>`);
+  const loading = () => PB.py.state === 'ready' ? '' : 'Загружаю Python…';
   const S = PB.steps = {};
 
   S.learn = (host, step, ctx) => {
-    head(host, step);
-    if (step.title) host.appendChild(h(`<h2 class="q">${esc(step.title)}</h2>`));
-    text(host, step.text);
+    ctx = ready(host, ctx); const [sl, sr] = parts(host);
+    head(sl, step.title); text(sl, step.text);
     if (step.code) {
-      const cv = PB.codeView(step.code); cv.style.marginTop = '16px'; host.appendChild(cv);
-      const row = h('<div class="btnrow" style="margin-top:14px"></div>'), rb = runBtn(); rb.classList.add('primary'); row.appendChild(rb); host.appendChild(row);
-      const out = PB.outPanel(); out.querySelector('pre').dataset.ph = 'Здесь появится результат'; host.appendChild(out);
+      const rb = runBtn(), out = PB.outPanel(); rb.classList.add('primary'); sr.append(PB.codeView(step.code), out); ctx.side(rb);
       // first the run is the main action; after it, "Дальше" takes over
-      rb.addEventListener('click', () => PB.busy(rb, async () => { out.loading(); out.show(await PB.py.run(step.code, step.input || [], { echo: true, files: step.files || {} }), step.code); rb.classList.remove('primary'); ctx.emph(); }));
-    }
-    if (step.after) text(host, step.after).style.marginTop = '16px';
+      rb.addEventListener('click', () => PB.busy(rb, async () => { ctx.flow(() => out.loading(), () => [out]); const r = await PB.py.run(step.code, step.input || [], { echo: true, files: step.files || {} }); ctx.flow(() => out.show(r), () => [out]); rb.classList.remove('primary'); ctx.emph(); }));
+    } else host.classList.add('solo');
+    if (step.after) text(sr, step.after).classList.add('after');
     ctx.complete(true, { quiet: !!step.code });
   };
 
   S.predict = (host, step, ctx) => {
-    head(host, step);
-    host.appendChild(h(`<h2 class="q">${esc(step.q || 'Что выведет программа?')}</h2>`));
-    host.appendChild(PB.codeView(step.view || step.code));
-    if (step.note) host.appendChild(h(`<p class="muted" style="margin-top:10px">${PB.txt(step.note)}</p>`));
-    if (step.input) host.appendChild(h(`<p class="muted" style="margin-top:10px">Ввод: <code class="mono">${esc(step.input.join(', '))}</code></p>`));
-    const ch = h('<div class="choices" style="margin-top:18px"></div>'); host.appendChild(ch);
+    ctx = ready(host, ctx); const [sl, sr] = parts(host);
+    head(sl, step.q || 'Что выведет программа?');
+    sl.appendChild(PB.codeView(step.view || step.code));
+    if (step.note) sl.appendChild(h(`<p class="given">${PB.txt(step.note)}</p>`));
+    if (step.input) sl.appendChild(given([step]));
+    const ch = h('<div class="choices"></div>'); sr.appendChild(ch);
     // shuffle options once, remember which is right
-    const opts = step.options.map((o, i) => ({ o, ok: i === (step.answer || 0) })).sort(() => Math.random() - .5);
-    ctx.btn('Выбери ответ', null, true, true);
+    const opts = step.options.map((o, i) => ({ o, ok: i === (step.answer || 0) })).sort(() => Math.random() - .5); let done = false;
+    ctx.btn('Дальше', null, true, true); ctx.nobtn(); // the answers are the buttons here
     opts.forEach(({ o, ok }) => {
-      const b = h(`<button class="choice" type="button"></button>`); b.textContent = o; ch.appendChild(b);
+      const b = h('<button class="choice" type="button" translate="no"><span></span></button>'); b.firstChild.textContent = o; ch.appendChild(b);
       b.addEventListener('click', () => {
-        if (ch.classList.contains('locked')) return;
-        ch.classList.add('locked'); ch.querySelectorAll('.choice').forEach(c => { c.disabled = true; }); b.classList.add(ok ? 'right' : 'wrong');
-        if (!ok) ch.querySelectorAll('.choice').forEach((c, k) => { if (opts[k].ok) c.classList.add('right'); });
-        fb(host, ok, ok ? 'Верно' : 'Не совсем', step.why || '');
-        ctx.complete(ok);
+        if (done) return; done = true;
+        const all = [...ch.children], good = all.find((c, k) => opts[k].ok);
+        ch.classList.add('locked'); all.forEach(c => { c.disabled = true; }); good.classList.add('right'); if (!ok) { b.classList.add('wrong'); M.shake(b); }
+        all.forEach(c => { if (c === good || c === b) { c.insertAdjacentHTML('beforeend', mark(c === good)); M.pop(c.lastChild, c === b ? 0 : 160); } });
+        ctx.say(verdict(ok, ok ? 'Верно' : 'Не совсем', step.why || ''), () => ctx.complete(ok), () => ok ? [b] : [b, good]);
       });
     });
   };
 
   S.parsons = (host, step, ctx) => {
-    head(host, step);
-    host.appendChild(h(`<h2 class="q">${PB.txt(step.task)}</h2>`));
-    const inp = given(step.tests); if (inp) host.appendChild(inp);
-    const target = h('<div class="pz-zone target well" aria-label="Твоя программа"></div>'), pool = h('<div class="pz-zone" aria-label="Строки"></div>');
-    const tools = h('<div class="pz-tools" hidden><span class="muted">Нажми строку ещё раз — она вернётся вниз</span><button class="link" type="button">Сбросить</button></div>');
-    const plabel = h('<div class="label" style="margin:0 0 4px 4px">Строки</div>');
-    host.appendChild(target); host.appendChild(tools); host.appendChild(plabel); host.appendChild(pool);
-    tools.querySelector('button').addEventListener('click', () => { [...target.children].forEach(b => pool.appendChild(b)); clearMarks(); upd(); });
-    const clearMarks = () => { host.querySelectorAll(':scope > .fb').forEach(x => x.remove()); target.querySelectorAll('.pz-bad').forEach(b => b.classList.remove('pz-bad')); };
+    ctx = ready(host, ctx); const [sl, sr] = parts(host);
+    head(sl, 'Собери программу', step.task);
+    const inp = given(step.tests); if (inp) sl.appendChild(inp);
+    const target = h('<div class="pz-zone target" data-zone="1" role="group" aria-label="Твоя программа"><i class="tray"></i><p class="pz-ph" data-fly="1">Нажимай на строки ниже по порядку</p></div>'), pool = h('<div class="pz-zone" data-zone="1" role="group" aria-label="Строки"></div>');
+    const bar = h('<div class="pz-bar"><span class="label">Строки</span><button class="link" type="button">Сбросить</button></div>'), reset = bar.querySelector('button'), tray = target.querySelector('.tray'), ph = target.querySelector('.pz-ph');
+    sr.append(target, bar, pool);
     const all = step.lines.concat(step.extra || []).map((l, i) => ({ l, i })).sort(() => Math.random() - .5);
-    let first = true, fails = 0;
-    const mk = it => { const b = h('<button class="pz-line" type="button"></button>'); b.textContent = it.l; b.dataset.i = it.i; b.style.setProperty('--i', it.l.match(/^ */)[0].length + 'ch');
-      b.addEventListener('click', () => { (b.parentElement === pool ? target : pool).appendChild(b); clearMarks(); upd(); }); return b; };
-    all.forEach(it => pool.appendChild(mk(it)));
-    const assembled = () => [...target.children].map(b => b.textContent).join('\n') + '\n';
-    const upd = () => {
-      const n = target.children.length; pool.hidden = plabel.hidden = !pool.children.length; tools.hidden = n < 2 || target.querySelector('button[disabled]');
-      ctx.btn('Проверить', check, true, !n);
+    const lines = () => [...target.querySelectorAll('.pz-line')]; let first = true, fails = 0, done = false;
+    const clearMarks = () => { notes(host).forEach(x => x.remove()); target.querySelectorAll('.pz-bad').forEach(b => b.classList.remove('pz-bad')); };
+    // the tray grows and shrinks together with the lines in it, from the height it is seen at now
+    let grow = null; const cut = px => `inset(0px 0px ${px}px 0px round 24px)`, seen = () => tray.offsetHeight - ((getComputedStyle(tray).clipPath.match(/^inset\([\d.]+px [\d.]+px ([\d.]+)px/) || [])[1] || 0);
+    const fit = f => { const h0 = seen(); f(); if (grow) grow.cancel(); const d = tray.offsetHeight - h0; grow = d ? M.run(tray, d > 0 ? [{ clipPath: cut(d) }, { clipPath: cut(0) }] : [{ bottom: d + 'px', clipPath: cut(0) }, { bottom: d + 'px', clipPath: cut(-d) }], 440) : null; };
+    const move = (f, show) => fit(() => ctx.flow(() => { f(); upd(); }, show));
+    const mk = it => {
+      const b = h('<button class="pz-line" type="button" data-fly="1" translate="no"></button>'); b.textContent = it.l; b.dataset.i = it.i; b.style.setProperty('--i', it.l.match(/^ */)[0].length + 'ch');
+      b.addEventListener('click', e => {
+        if (done) return; const up = b.parentNode === pool, near = b.nextElementSibling || b.previousElementSibling; pool.querySelectorAll('.fly').forEach(x => x.classList.remove('fly')); lines().forEach(x => x.classList.remove('fly')); b.classList.add('fly');
+        move(() => {
+          clearMarks();
+          // a line taken out of the middle leaves its place free, and the next one goes there
+          if (up) { const gap = target.querySelector('.pz-gap'); if (gap) gap.replaceWith(b); else target.appendChild(b); }
+          else { if (b.nextElementSibling) { const g = h('<div class="pz-gap" data-fly="1" data-own="1"></div>'); g.style.height = b.offsetHeight + 'px'; b.before(g); } pool.appendChild(b); while (target.lastElementChild.classList.contains('pz-gap')) target.lastElementChild.remove(); }
+        });
+        if (!e.detail) (up && near || b).focus({ preventScroll: true }); // from the keyboard: on to the next line
+      });
+      return b;
     };
+    all.forEach(it => pool.appendChild(mk(it)));
+    reset.addEventListener('click', () => move(() => { clearMarks(); target.querySelectorAll('.pz-gap').forEach(g => g.remove()); lines().forEach(b => pool.appendChild(b)); }));
+    const assembled = () => lines().map(b => b.textContent).join('\n') + '\n';
+    const upd = () => { const n = lines().length; ph.hidden = n > 0; bar.hidden = done || !n && !pool.children.length; reset.hidden = !n || done; bar.firstChild.hidden = !pool.children.length; pool.hidden = !pool.children.length; if (!done) ctx.btn('Проверить', check, true, !n); };
     async function check() {
-      const code = assembled(), want = step.lines.join('\n') + '\n';
+      const got = lines(), code = assembled(), want = step.lines.join('\n') + '\n', extra = got.some(b => +b.dataset.i >= step.lines.length);
       let ok = code === want;
-      if (!ok && !step.strict && target.children.length === step.lines.length && ![...target.children].some(b => +b.dataset.i >= step.lines.length)) {
-        ctx.btn(PB.loadingNote() || 'Проверяю…', null, true, true);
+      if (!ok && !step.strict && got.length === step.lines.length && !extra) {
+        ctx.btn(loading() || 'Проверяю…', null, true, 'wait');
         const tests = step.tests || [{ input: step.input || [] }];
         ok = true;
         for (const t of tests) { const [a, b] = await Promise.all([PB.py.run(code, t.input || [], { files: step.files || {} }), PB.py.run(want, t.input || [], { files: step.files || {} })]); if (a.err || !PB.sameOut(a.out, b.out)) { ok = false; break; } }
       }
-      if (ok) { fb(host, true, 'Программа собрана', step.why || ''); target.querySelectorAll('button').forEach(b => b.disabled = true); pool.querySelectorAll('button').forEach(b => b.disabled = true); tools.hidden = true; ctx.complete(first); }
-      else { first = false; fails++;
-        if (fails >= 2) { const bad = [...target.children].find((b, i) => b.textContent !== step.lines[i]); if (bad) bad.classList.add('pz-bad'); } const extra = [...target.children].some(b => +b.dataset.i >= step.lines.length); fb(host, false, 'Не тот порядок', extra ? 'В программе есть лишняя строка. Не все строки нужны.' : target.children.length < step.lines.length ? 'Использованы не все нужные строки.' : fails >= 2 ? 'Первая строка не на своём месте обведена.' : 'Подумай, что должно случиться раньше. Нажми на строку, чтобы вернуть её вниз.'); upd(); }
+      if (ok) {
+        done = true;
+        fit(() => ctx.say(verdict(true, 'Программа собрана', step.why || ''), () => {
+          clearMarks(); target.classList.add('set'); target.querySelectorAll('.pz-gap').forEach(g => g.remove()); host.querySelectorAll('.pz-line').forEach(b => { b.disabled = true; }); pool.remove(); bar.remove(); upd(); ctx.complete(first);
+          // the lines have closed up: now it is a program, and programs live on a dark screen
+          const code = PB.codeView(step.lines.join('\n')); target.appendChild(code); M.run(code, ['100%', '-30px'].map(y => ({ clipPath: `inset(-4px -20px ${y} -20px)` })), 480, { delay: 230 });
+        }, () => [target])); return;
+      }
+      first = false; fails++; let el;
+      const why = extra ? 'В программе есть лишняя строка. Не все строки нужны.' : got.length < step.lines.length ? 'Использованы не все нужные строки.' : fails >= 2 ? 'Обведена первая строка не на своём месте. Нажми на неё, и её место освободится.' : 'Подумай, что должно случиться раньше. Нажми на строку, чтобы вернуть её вниз.';
+      ctx.flow(() => { clearMarks(); if (fails >= 2) { const bad = got.find((b, i) => b.textContent !== step.lines[i]); if (bad) bad.classList.add('pz-bad'); } el = note('no', 'Не тот порядок', why); target.after(el); upd(); }, () => [target, el]);
     }
     upd();
   };
 
   const codeTask = (host, step, ctx, isFix) => {
-    host.classList.add('split');
-    const sl = h('<div class="sl"></div>'), sr = h('<div class="sr"></div>'); host.appendChild(sl); host.appendChild(sr);
-    head(sl, step);
-    sl.appendChild(h(`<h2 class="q">${PB.txt(step.task)}</h2>`));
-    if (step.text) text(sl, step.text).classList.add('task');
+    ctx = ready(host, ctx); const [sl, sr] = parts(host); host.classList.add('split');
+    head(sl, isFix ? 'Найди ошибку' : 'Напиши сам', step.task);
+    if (step.text) text(sl, step.text);
     const inp = given(step.tests); if (inp) sl.appendChild(inp);
-    const ed = PB.editor(sr, { code: isFix ? step.code : (step.starter || ''), label: 'Твой код', onRun: () => run() });
-    const row = h('<div class="btnrow" style="margin-top:6px"></div>'), rb = runBtn('Запустить'); row.appendChild(rb);
-    const hb = h(`<button class="btn" type="button">${PB.icon('bulb')}<span>Подсказка</span></button>`); const hints = [].concat(step.hint || []); let hn = 0; if (hints.length && !ctx.test) row.appendChild(hb);
-    row.appendChild(h('<span class="kbd-hint">Ctrl + Enter — запустить</span>'));
-    sr.appendChild(row);
-    const out = PB.outPanel(); out.hidden = true; sr.appendChild(out);
-    let fails = 0, first = true, errView = null, sb = null;
-    const sampleIn = (step.tests[0] && step.tests[0].input) || [];
-    const run = () => PB.busy(rb, async () => { out.hidden = false; out.loading(); const code = ed.get(); out.show(await PB.py.run(code, sampleIn, { echo: true, files: step.files || {} }), code); });
+    const ed = PB.editor(sr, { code: isFix ? step.code : (step.starter || ''), label: 'Твой код', flow: ctx.flow, onRun: () => run(), onChange: () => { if (sb) sb.disabled = false; } });
+    const rb = runBtn(), out = PB.outPanel(); sr.append(out, h('<p class="kbd-hint">Ctrl + Enter запускает программу</p>')); ctx.side(rb);
+    let fails = 0, first = true, sb = null;
+    const sampleIn = (step.tests[0] && step.tests[0].input) || [], clear = () => { sr.querySelectorAll(':scope > .fb').forEach(x => x.remove()); };
+    const run = () => PB.busy(rb, async () => { ed.done(); ctx.flow(() => { clear(); out.loading(); }, () => [out]); const r = await PB.py.run(ed.get(), sampleIn, { echo: true, files: step.files || {} }); ed.mark(r.err && r.err.line); ctx.flow(() => out.show(r), () => [out]); });
     rb.addEventListener('click', run);
+    // first press: the idea; second press: the code
+    const hints = [].concat(step.hint || []), hb = h(`<button class="btn small" type="button">${PB.icon('bulb')}<span>Подсказка</span></button>`); let hn = 0, tip = null;
+    if (hints.length && !ctx.test) sl.appendChild(hb);
     hb.addEventListener('click', () => {
-      // first press: the idea; second press: the code
-      const i = Math.min(hn++, hints.length - 1); fb(host, false, 'Подсказка', hints[i]).classList.replace('no', 'ok');
-      if (hints.length > 1) hb.querySelector('span').textContent = hn < hints.length ? 'Ещё подсказка' : 'Подсказка';
+      const i = Math.min(hn++, hints.length - 1);
+      ctx.flow(() => { if (tip) tip.remove(); tip = note('tip', 'Подсказка', hints[i]); hb.before(tip); if (hn >= hints.length) hb.remove(); else hb.querySelector('span').textContent = 'Ещё подсказка'; }, () => [tip]);
     });
     async function check() {
-      ctx.btn(PB.loadingNote() || 'Проверяю…', null, true, true);
-      const code = ed.get(), r = await PB.checkTests(code, step);
-      if (errView) { errView.remove(); errView = null; }
-      if (r.pass) { out.hidden = true; fb(host, true, 'Работает!', step.why || 'Все проверки пройдены.'); ed.ta.readOnly = true; hb.remove(); ctx.complete(first); return; }
-      first = false; fails++;
-      const f = r.failed; out.hidden = true;
-      const box = fb(host, false, f.err ? 'Программа упала с ошибкой' : f.note && !f.call ? 'Почти готово' : f.call ? 'Функция работает не так' : 'Вывод не тот', '');
-      if (f.err) { const card = PB.errCard(f.err); box.replaceWith(card); if (f.err.line) { errView = PB.codeView(code, f.err.line); errView.classList.add('errview'); card.after(errView); } }
-      else if (f.note && !f.call) box.insertAdjacentHTML('beforeend', PB.txt(f.note));
-      else box.insertAdjacentHTML('beforeend', `${f.call ? `<div>Вызов: <code>${esc(f.call)}</code></div>` : ''}${f.input.length ? `<div>Ввод: <code>${esc(f.input.join(', '))}</code></div>` : ''}<div style="margin-top:8px">Нужно:</div><pre class="code well" style="margin-top:6px;padding:10px 14px">${esc(f.expected)}</pre><div style="margin-top:8px">Получилось:</div><pre class="code well" style="margin-top:6px;padding:10px 14px">${esc(f.got) || '(ничего)'}</pre>${f.note ? `<div style="margin-top:8px">${PB.txt(f.note)}</div>` : ''}`);
-      if (fails >= 2 && step.solution && sb !== false) {
-        if (!sb) { sb = h('<button class="link" type="button">Показать решение</button>'); sb.addEventListener('click', () => { ed.set(step.solution); sb.remove(); sb = false; }); }
-        host.appendChild(sb);
+      ed.done(); ctx.btn(loading() || 'Проверяю…', null, true, 'wait');
+      const r = await PB.checkTests(ed.get(), step);
+      if (r.pass) {
+        ed.ta.readOnly = true; ed.mark();
+        ctx.say(verdict(true, 'Работает!', step.why || 'Все проверки пройдены.'), () => { clear(); out.hidden = true; [tip, hb, sb].forEach(x => x && x.remove()); sb = false; ctx.complete(first); }, () => [ed.el]); return;
       }
+      first = false; fails++;
+      const f = r.failed, box = f.err ? PB.errCard(f.err) : note('no', f.note && !f.call ? 'Почти готово' : f.call ? 'Функция работает не так' : 'Вывод не тот', f.note || '');
+      if (!f.err && !(f.note && !f.call)) box.querySelector('b').insertAdjacentHTML('afterend', `${f.call || f.input.length ? `<p>${f.call ? `Вызов <code>${esc(f.call)}</code> ` : ''}${f.input.length ? `Ввод ${f.input.map(x => `<code>${esc(x)}</code>`).join(' ')}` : ''}</p>` : ''}<div class="cmp" translate="no"><div><span>Нужно</span><pre>${esc(f.expected)}</pre></div><div><span>Получилось</span><pre>${esc(f.got) || '<i>ничего</i>'}</pre></div></div>`);
+      ed.mark(f.err && f.err.line);
+      ctx.flow(() => {
+        clear(); out.hidden = true; out.before(box);
+        if (fails >= 2 && step.solution && sb === null) { sb = h('<button class="link" type="button">Показать решение</button>'); sb.addEventListener('click', () => { ctx.flow(() => { ed.set(step.solution); ed.mark(); clear(); sb.remove(); sb = false; }, () => [ed.el]); }); }
+        if (sb) box.appendChild(sb);
+      }, () => [box]);
       ctx.btn('Проверить', check, true);
     }
     ctx.btn('Проверить', check, true);

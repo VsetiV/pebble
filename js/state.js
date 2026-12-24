@@ -1,7 +1,7 @@
 /* Pebble: saved state in localStorage 'pebble.v1' and spaced review (Leitner 1/3/7/16 days) */
 (function (PB) {
   const KEY = 'pebble.v1';
-  const fresh = () => ({ v: 1, done: {}, best: {}, review: {}, sandbox: 'name = input("Как тебя зовут? ")\nprint("Привет,", name)\n', sandboxIn: 'Аня', days: {} });
+  const fresh = () => ({ v: 1, done: {}, best: {}, review: {}, sandbox: 'name = input("Имя: ")\nprint("Привет,", name)\n', sandboxIn: 'Аня', days: {} });
   try { PB.S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { PB.S = fresh(); }
   PB.saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(PB.S)); } catch (e) {} };
   // Another tab (or a window woken up after a while) may have saved newer progress: take it in before the next save here.
